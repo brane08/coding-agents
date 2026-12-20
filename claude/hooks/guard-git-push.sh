@@ -16,7 +16,10 @@
 
 input=$(cat)
 if ! command -v jq >/dev/null 2>&1; then
-  printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-git-push: jq missing, cannot inspect the command"}}'
+  # Without jq the command can't be parsed; stay quiet unless the raw payload mentions git.
+  case "$input" in *git*) ;; *) exit 0 ;; esac
+  diag=$(printf 'os=%s shell=%s PATH=%s' "$(uname -s)" "${BASH_VERSION:-?}" "$PATH" | tr -d '"\\')
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-git-push: jq missing, cannot inspect the command (%s)"}}' "$diag"
   exit 0
 fi
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')

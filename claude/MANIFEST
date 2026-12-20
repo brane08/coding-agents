@@ -120,3 +120,4 @@ memory/patterns/cloud-agent-session-bootstrap.md
 memory/patterns/framework-neutral-web-core.md
 memory/patterns/open-source-release-audit.md
 memory/patterns/agent-context-cost.md
+memory/patterns/local-db-seed-script.md

@@ -2,6 +2,7 @@
 name: psql-select
 description: >
   Use for ANY read-only database query (SELECT, EXPLAIN, SHOW, WITH) against the local Postgres: row counts, data checks, schema lookups, verifying test data. Always use this instead of plain psql, in every project and in subagents.
+allowed-tools: Bash(bash ~/.claude/skills/psql-select/select.sh *)
 ---
 # Read-only psql
 

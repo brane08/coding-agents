@@ -2,6 +2,7 @@
 name: flyway-check
 description: >
   Use when asked about DB migrations, Flyway status, schema version, pending migrations, or schema drift.
+allowed-tools: Bash(bash ~/.claude/skills/flyway-check/flyway-check.sh *)
 ---
 # Flyway Status Check
 

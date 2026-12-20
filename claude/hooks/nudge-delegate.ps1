@@ -32,7 +32,7 @@ if ($first -ceq 'psql') {
 
 if ($cmd -cmatch '^cd [^&;|]+(&&|;)') {
     Add-Nudge $sid 'cd-prefix-deny'
-    Write-Decision deny 'Blocked: drop the "cd <dir> &&" prefix (cwd persists; compound commands prompt). Use an absolute path, plain git in the current repo, mvn ... -pl <module> -am from the repo root, or npm --prefix / pytest <pkg dir>.'
+    Write-Decision deny 'Blocked: drop the "cd <dir> &&" prefix (cwd persists; compound commands prompt). Use a path relative to the cwd (absolute only outside the repo; glob a shared directory instead of listing many full paths), plain git in the current repo, mvn ... -pl <module> -am from the repo root, or npm --prefix / pytest <pkg dir>.'
     exit 0
 } elseif ($cmd -cmatch '^([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*git +-C ') {
     if ($cat -eq '') { $cat = 'git-C' }

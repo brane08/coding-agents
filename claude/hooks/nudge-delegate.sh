@@ -33,7 +33,7 @@ esac
 # Prompt hygiene: `cd x &&` prefixes and `git -C` defeat allow rules; cwd already persists.
 if printf '%s' "$cmd" | grep -Eq '^cd [^&;|]+(&&|;)'; then
   mkdir -p "$STATE" 2>/dev/null && printf '%s\t%s\t%s\t%s\n' "$now" "$sid" "cd-prefix-deny" "$(basename "$PWD")" >> "$STATE/delegation-nudges.tsv" 2>/dev/null
-  jq -cn '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"Blocked: drop the \"cd <dir> &&\" prefix (cwd persists; compound commands prompt). Use an absolute path, plain git in the current repo, mvn ... -pl <module> -am from the repo root, or npm --prefix / pytest <pkg dir>."}}'
+  jq -cn '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"Blocked: drop the \"cd <dir> &&\" prefix (cwd persists; compound commands prompt). Use a path relative to the cwd (absolute only outside the repo; glob a shared directory instead of listing many full paths), plain git in the current repo, mvn ... -pl <module> -am from the repo root, or npm --prefix / pytest <pkg dir>."}}'
   exit 0
 elif printf '%s' "$cmd" | grep -Eq '^([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*git +-C '; then
   cat_="${cat_:-git-C}"
