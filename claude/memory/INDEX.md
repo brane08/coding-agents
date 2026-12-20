@@ -30,4 +30,5 @@ mybatis, CDI SqlSessionFactory) · `workflow-async-events` (WorkflowOutcomeEvent
 before any JMeter run) · `jacoco-mock-unit-coverage` (JaCoCo with mock-based unit tests,
 multi-module Maven) · `claude-config-repo-sync` (repo ↔ ~/.claude merge routine, dir rename) ·
 `money-multi-country-postgres` · `pre-prod-schema-folding` · `cloud-agent-session-bootstrap` ·
-`framework-neutral-web-core` · `open-source-release-audit` · `agent-context-cost`
+`framework-neutral-web-core` · `open-source-release-audit` · `agent-context-cost` ·
+`local-db-seed-script` (one guarded script for status/test/dev seed + reset; allow-rule shape)
