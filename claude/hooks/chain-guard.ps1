@@ -28,7 +28,7 @@ switch -Regex ($tool) {
         $p = [string](Get-Prop $in 'tool_input', 'path')
         if (($p -replace '\\', '/') -match $skip) { exit 0 }
     }
-    '^Bash$' {
+    '^(Bash|PowerShell)$' {
         $cmd = [string](Get-Prop $in 'tool_input', 'command')
         if (($cmd -replace '\\', '/') -match $skip) { exit 0 }
         $c = [regex]::Replace($cmd, $stripEnv, '')

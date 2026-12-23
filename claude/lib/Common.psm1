@@ -142,6 +142,13 @@ function Format-NativeArgs {
 
 function Invoke-NativeCapture {
     param([Parameter(Mandatory)][string]$File, [string[]]$Arguments = @(), [int]$TimeoutMs = 8000)
+    # Process.Start only finds .exe by bare name; Get-Command also finds .cmd/.bat shims on PATH
+    $app = Get-Command $File -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($app) {
+        $File = $app.Source
+        # cmd.exe would interpret these inside a batch shim's arguments
+        if ($File -match '\.(cmd|bat)$' -and @($Arguments | Where-Object { $_ -match '[&|<>^%"]' }).Count -gt 0) { return $null }
+    }
     $quoted = foreach ($a in $Arguments) { ConvertTo-ProcessArg $a }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $File
@@ -171,8 +178,10 @@ function Get-CurrentBranch {
 function Split-CommandSegments {
     param([string]$Command)
     # command substitution, backticks and parentheses also start a new command
-    $c = $Command -replace '\$\(', "`n"
-    return @($c -split '[;&|\r\n`()]' | Where-Object { $_.Trim() -ne '' })
+    $c = $Command -replace '[\\`]\r?\n', ' '   # line continuations (bash and PowerShell)
+    $c = $c -replace '\$\(', "`n"
+    # `{` / `}` delimit script blocks, but not inside ${var} or @{u}
+    return @($c -split '[;&|\r\n`()]|(?<![$@\w])\{|(?<=\s)\}' | Where-Object { $_.Trim() -ne '' })
 }
 
 function Get-CommandWords {
@@ -196,24 +205,25 @@ function Get-CommandWords {
     $rest = @($name)
     if ($i + $used -lt $w.Count) { $rest += @($w[($i + $used)..($w.Count - 1)]) }
     # drop quotes and a leading ( or { on every word so `git push origin "main"` is seen plainly
-    $rest = @($rest | ForEach-Object { ($_ -replace '^[\(\{]+', '') -replace '["'']', '' })
-    # peel wrappers (env/command/exec/sudo/nohup/time + their flags) and `sh -c`
-    $wrappers = @('env', 'command', 'exec', 'sudo', 'nohup', 'time')
+    $rest = @($rest | ForEach-Object { (($_ -replace '^[\(\{]+', '') -replace '(?<!\{[^{}]*)\}+$', '') -replace '["'']', '' })
+    # peel wrappers/keywords (up to the git, gh or shell they run) and `sh -c`
+    $wrappers = @('env', 'command', 'exec', 'sudo', 'nohup', 'time', 'timeout', 'nice', 'stdbuf', 'setsid', 'xargs', 'eval',
+        'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', 'pwsh', 'powershell', 'cmd')
     $shells = @('sh', 'bash', 'zsh', 'dash')
+    function Get-Name([string]$w) { return ((($w -split '[\\/]')[-1]) -replace '(?i)\.(exe|cmd|bat)$', '').ToLowerInvariant() }
     while ($rest.Count -gt 1) {
         if ($wrappers -contains $rest[0]) {
             $k = 1
-            while ($k -lt $rest.Count -and ($rest[$k].StartsWith('-') -or $rest[$k] -match '^[A-Za-z_][A-Za-z0-9_]*=')) {
-                # flags that take a value (sudo -u root, env -u NAME)
-                if ($rest[$k] -cmatch '^(-u|-g|-h|-p|-C|-D|-R|-T|-U|--user|--group)$') { $k += 2 } else { $k++ }
-            }
-        } elseif ($shells -contains $rest[0] -and $rest.Count -gt 2 -and $rest[1] -eq '-c') {
-            $k = 2
+            while ($k -lt $rest.Count -and (@('git', 'gh') + $shells) -notcontains (Get-Name $rest[$k])) { $k++ }
+        } elseif ($shells -contains $rest[0]) {
+            $k = 1
+            while ($k -lt $rest.Count -and $rest[$k].StartsWith('-') -and $rest[$k] -cnotmatch '^-[a-z]*c') { $k++ }
+            if ($k -ge $rest.Count -or $rest[$k] -cnotmatch '^-[a-z]*c') { break }
+            $k++
         } else { break }
         if ($k -ge $rest.Count) { break }
-        $nm = (($rest[$k] -split '[\\/]')[-1] -replace '(?i)\.(exe|cmd|bat)$', '').ToLowerInvariant()
         $tail = if ($k + 1 -lt $rest.Count) { @($rest[($k + 1)..($rest.Count - 1)]) } else { @() }
-        $rest = @($nm) + $tail
+        $rest = @(Get-Name $rest[$k]) + $tail
     }
     return , $rest
 }
@@ -318,7 +328,7 @@ function Install-AgentCommon {
     if (-not (Test-Path -LiteralPath $manifest)) { throw "AgentCommon.psd1 not found next to $root" }
     $out = @()
     $onPath = @($env:PSModulePath -split [IO.Path]::PathSeparator | ForEach-Object { $_.TrimEnd('\', '/') })
-    $dirs = @(Get-UserModuleDirs)
+    $dirs = Get-UserModuleDirs   # already an array; @() would nest it
     # Windows PowerShell 5.1 and PowerShell 7 each have their own default dir; warn only when none is on PSModulePath
     if (-not @($dirs | Where-Object { $onPath -contains $_.TrimEnd('\', '/') })) {
         Write-Warning "None of $($dirs -join ', ') is on PSModulePath; 'Import-Module AgentCommon' will fail. Add one to PSModulePath or set AGENT_MODULE_DIR to a directory that is."
@@ -373,11 +383,29 @@ function Get-ProjectDir {
 function Get-SkillLog {
     param([Parameter(Mandatory)][string]$Skill)
     $proj = Get-ProjectDir
+    if (-not (Test-Path -LiteralPath $proj -PathType Container)) {
+        [Console]::Error.WriteLine("${Skill}: project directory not found: $proj")
+        exit 1
+    }
     $logDir = Join-Path ((Resolve-Path -LiteralPath $proj).ProviderPath) ((Get-ToolDirName) + '/logs')
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     $gi = Join-Path $logDir '.gitignore'
     if (-not (Test-Path -LiteralPath $gi)) { Write-Utf8File $gi "*`n" }
     return (Join-Path $logDir "$Skill.log")
+}
+
+# Masks secret values before text is written to a log. Keep in step with log-ask.sh and redact()
+# in the bash runners.
+function Protect-Secrets {
+    param([string]$Text)
+    $t = [regex]::Replace($Text, '(?i)([A-Za-z0-9_.-]*(?:TOKEN|SECRET|PASS|PWD|API_?KEY|CREDENTIAL)[A-Za-z0-9_.-]*)=(?:"[^"]*"|''[^'']*''|[^\s"'';&]+)', '$1=<redacted>')
+    $t = [regex]::Replace($t, '(?i)("[^"]*(?:token|secret|passw|pwd|api[_-]?key|authorization|credential)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"', '$1"<redacted>"')
+    $t = [regex]::Replace($t, '(://[^/\s:@"'']+:)[^/\s@"'']+@', '$1<redacted>@')
+    $t = [regex]::Replace($t, '(?i)((?:authorization|[a-z-]*api-?key|[a-z-]*token|[a-z-]*secret):\s*(?:(?:basic|bearer|token)\s+)?)[^\s"'';<]+', '$1<redacted>')
+    $t = [regex]::Replace($t, '(?i)(bearer\s+)["'']?[^\s"'';<]+', '$1<redacted>')
+    $t = [regex]::Replace($t, '((?:^|\s)(?:-u|--user)\s+["'']?[^\s:"'']+:)[^\s"'';]+', '$1<redacted>')
+    $t = [regex]::Replace($t, '(?i)(--?(?:password|passwd|token|secret|api-?key)\s+)["'']?[^\s"'';<]+', '$1<redacted>')
+    return [regex]::Replace($t, 'eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*', '<jwt>')
 }
 
 # Runs a native command with stderr merged, echoing lines (unless -Quiet) and returning
@@ -387,12 +415,22 @@ function Invoke-Logged {
     param([Parameter(Mandatory)][string]$Exe, [string[]]$Arguments = @(), [switch]$Quiet)
     $lines = New-Object System.Collections.Generic.List[string]
     $code = 0
+    $app = Get-Command $Exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($app -and $app.Source -match '\.(cmd|bat)$') {
+        $unsafe = @($Arguments | Where-Object { $_ -match '[&|<>^%"]' })
+        if ($unsafe.Count -gt 0) {
+            $msg = "refusing to pass '$($unsafe[0])' to $($app.Name): cmd.exe would interpret & | < > ^ % or quotes"
+            $lines.Add($msg)
+            [Console]::Out.WriteLine($msg)
+            return [pscustomobject]@{ Code = 2; Lines = $lines }
+        }
+    }
     try {
         $native = Format-NativeArgs $Arguments
         & $Exe @native 2>&1 | ForEach-Object {
             $s = "$_"
-            # the collected lines end up in skill logs: redact secret-looking KEY=value pairs there
-            $lines.Add([regex]::Replace($s, '(?i)([A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY)[A-Za-z0-9_]*)=\S+', '$1=<redacted>'))
+            # the collected lines end up in skill logs
+            $lines.Add((Protect-Secrets $s))
             if (-not $Quiet) { [Console]::Out.WriteLine($s) }
         }
         $code = $LASTEXITCODE
@@ -454,7 +492,8 @@ function ConvertTo-WindowsPrompt {
     $t = $t.Replace('(any of bash, zsh, ksh works). Always write the path with `~`.', '(Windows PowerShell 5.1+). Always write the path with `$HOME`.')
     $t = $t.Replace('always `~`, never `$HOME` or an absolute path (auto-approve only matches `~`)', 'always `$HOME`, never `~` or an absolute path (auto-approve matches `$HOME` and `$env:USERPROFILE`)')
     $shellNote = 'Shell: Windows PowerShell 5.1+, no bash-only syntax. Equivalents: grep = Select-String, find = Get-ChildItem -Recurse, head/tail = Select-Object -First/-Last, jq = ConvertFrom-Json.'
-    $t = $t.Replace('Shell: zsh, macOS or Ubuntu/Debian VM — no bash-only syntax unless asked.', $shellNote)
+    # [char]0x2014, not a literal: 5.1 reads this BOM-less file as ANSI and would mangle it
+    $t = $t.Replace("Shell: zsh, macOS or Ubuntu/Debian VM $([char]0x2014) no bash-only syntax unless asked.", $shellNote)
     $t = $t.Replace('Shell: zsh on macOS or Ubuntu/Debian; no bash-only syntax unless asked.', $shellNote)
     $t = [regex]::Replace($t, '(?m)^(compatibility: Requires )(?:bash|zsh|`zsh`)( \(the script re-execs itself into zsh\))?', '${1}PowerShell 5.1+')
     $t = $t.Replace('Requires PowerShell 5.1+ and standard coreutils', 'Requires PowerShell 5.1+').Replace(', lsof,', ',')
@@ -565,4 +604,4 @@ function Read-Manifest {
     return , $out
 }
 
-Export-ModuleMember -Function Get-Prop, Read-HookInput, Write-Stdout, ConvertTo-JsonString, Write-Decision, Write-Context, Test-WindowsHost, Get-UserHome, ConvertTo-PosixPath, Get-ConfigDir, Get-StateDir, Get-SafeSid, Get-EpochSeconds, Add-Utf8Line, Write-Utf8File, Add-Nudge, Read-Manifest, Invoke-NativeCapture, Get-CurrentBranch, Split-CommandSegments, Get-CommandWords, ConvertTo-JsonLiteral, ConvertTo-SortedJson, Get-EpochMinute, Get-SkillLog, Invoke-Logged, Resolve-RealPath, Format-NativeArgs, ConvertTo-ProcessArg, Test-WindowsPromptFile, ConvertTo-WindowsPrompt, Get-ToolDirName, Get-ProjectDir, Copy-WindowsMarkdown, Install-SkillTree, Get-SkillTreeFiles, Uninstall-SkillTree, Remove-EmptyDirs, Get-UserModuleDirs, Install-AgentCommon, Test-AgentCommonInUse, Remove-AgentCommonIfUnused
+Export-ModuleMember -Function Protect-Secrets, Get-Prop, Read-HookInput, Write-Stdout, ConvertTo-JsonString, Write-Decision, Write-Context, Test-WindowsHost, Get-UserHome, ConvertTo-PosixPath, Get-ConfigDir, Get-StateDir, Get-SafeSid, Get-EpochSeconds, Add-Utf8Line, Write-Utf8File, Add-Nudge, Read-Manifest, Invoke-NativeCapture, Get-CurrentBranch, Split-CommandSegments, Get-CommandWords, ConvertTo-JsonLiteral, ConvertTo-SortedJson, Get-EpochMinute, Get-SkillLog, Invoke-Logged, Resolve-RealPath, Format-NativeArgs, ConvertTo-ProcessArg, Test-WindowsPromptFile, ConvertTo-WindowsPrompt, Get-ToolDirName, Get-ProjectDir, Copy-WindowsMarkdown, Install-SkillTree, Get-SkillTreeFiles, Uninstall-SkillTree, Remove-EmptyDirs, Get-UserModuleDirs, Install-AgentCommon, Test-AgentCommonInUse, Remove-AgentCommonIfUnused

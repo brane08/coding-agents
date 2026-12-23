@@ -3,63 +3,30 @@
 # Allows a single SELECT, EXPLAIN, SHOW or WITH statement via one -c.
 # Exits 1 (blocked) for anything else; the server also enforces read-only.
 #
-# Short form against the local Postgres: select.ps1 "<sql>" | select.ps1 <db> "<sql>"
-# (host localhost, user postgres, db prore unless given, unaligned tuples-only output).
-# Reads only; never point it at a remote or prod host.
+# Usage: select.ps1 "<sql>" | select.ps1 <db> "<sql>". Nothing else is accepted: psql options and
+# conninfo strings can lift the read-only setting, run shell commands or reach other hosts.
+# Always localhost, unaligned tuples-only. User: $env:PSQL_SELECT_USER (default postgres). The
+# checks below cannot stop every server function a superuser can call: use a read-only role
+# (readonly-role.sql) and set PSQL_SELECT_USER to it.
 $a = @($args | ForEach-Object { [string]$_ })
 
-if ($a.Count -ge 1 -and -not $a[0].StartsWith('-')) {
-    switch ($a.Count) {
-        1 { $a = @('-h', 'localhost', '-U', 'postgres', '-d', 'prore', '-A', '-t', '-c', $a[0]) }
-        2 { $a = @('-h', 'localhost', '-U', 'postgres', '-d', $a[0], '-A', '-t', '-c', $a[1]) }
-        default { [Console]::Error.WriteLine('psql-select: usage: select.ps1 "<sql>" | select.ps1 <db> "<sql>"'); exit 1 }
-    }
+function Stop-Usage {
+    [Console]::Error.WriteLine('psql-select: usage: select.ps1 "<sql>" | select.ps1 <db> "<sql>" (no psql options; use plain psql)')
+    exit 1
 }
-
 function Stop-Blocked([string]$Why) {
     [Console]::Error.WriteLine("psql-select: blocked -- $Why")
     exit 1
 }
-function Test-LocalHost([string]$h) {
-    if ($h -cnotmatch '^(localhost|127\.0\.0\.1|::1|/.*)$') { Stop-Blocked "host '$h' is not local; this wrapper only queries the local Postgres. Use plain psql." }
-}
-function Test-DbName([string]$d) {
-    if ($d -match '=|://') { Stop-Blocked '-d/--dbname must be a plain database name (no conninfo string or URI).' }
-}
 
-$sql = ''
-$nc = 0
-for ($i = 0; $i -lt $a.Count; $i++) {
-    $x = $a[$i]
-    $nextVal = if ($i + 1 -lt $a.Count) { $a[$i + 1] } else { '' }
-    if ($x -ceq '-h' -or $x -ceq '--host') { Test-LocalHost $nextVal }
-    elseif ($x.StartsWith('--host=')) { Test-LocalHost $x.Substring(7) }
-    elseif ($x -cmatch '^-h.+') { Test-LocalHost $x.Substring(2) }
-    elseif ($x -ceq '-d' -or $x -ceq '--dbname') { Test-DbName $nextVal }
-    elseif ($x.StartsWith('--dbname=')) { Test-DbName $x.Substring(9) }
-    elseif ($x -cmatch '^-d.+') { Test-DbName $x.Substring(2) }
-    if ($x -cmatch '^(-o.*|--output(=.*)?|-L.*|--log-file(=.*)?)$') {
-        Stop-Blocked '-o/--output and -L/--log-file write to disk. Use plain psql.'
-    }
-    if ($x -ceq '-c') {
-        $nc++
-        $i++
-        $sql = if ($i -lt $a.Count) { $a[$i] } else { '' }
-    }
-    elseif ($x -cmatch '^(-c.+|--command|--command=.*|-f|-f.+|--file|--file=.*)$') {
-        [Console]::Error.WriteLine("psql-select: blocked -- use a single '-c <sql>' (no --command/-f/--file/-c<sql>). Use plain psql.")
-        exit 1
-    }
-    elseif ($x -cmatch '^-[a-zA-Z]*c$') {
-        [Console]::Error.WriteLine("psql-select: blocked -- combined short flags ending in -c; pass '-c' separately.")
-        exit 1
-    }
-}
-
-if ($nc -ne 1 -or [string]::IsNullOrEmpty($sql)) {
-    [Console]::Error.WriteLine('psql-select: need exactly one -c argument; use plain psql for interactive/file mode')
-    exit 1
-}
+$db = 'prore'
+if ($a.Count -eq 1) { $sql = $a[0] } elseif ($a.Count -eq 2) { $db = $a[0]; $sql = $a[1] } else { Stop-Usage }
+if ($db -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') { Stop-Usage }
+if ([string]::IsNullOrEmpty($sql) -or $sql.StartsWith('-')) { Stop-Usage }
+$user = if ($env:PSQL_SELECT_USER) { $env:PSQL_SELECT_USER } else { 'postgres' }
+if ($user -cnotmatch '^[A-Za-z0-9_]+$') { Stop-Usage }
+foreach ($n in 'PGHOSTADDR', 'PGSERVICE', 'PGSERVICEFILE') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
+$a = @('-h', 'localhost', '-U', $user, '-d', $db, '-A', '-t', '-c', $sql)
 
 $body = $sql.Trim()
 if ($body.EndsWith(';')) { $body = $body.Substring(0, $body.Length - 1) }

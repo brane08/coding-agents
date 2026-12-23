@@ -1,4 +1,4 @@
-# ShedLock with Quarkus `@Scheduled` (Quarkus 3.40, grocery-shop and academy usage)
+# ShedLock with Quarkus `@Scheduled` (Quarkus 3.40)
 
 Covers: running each scheduled job on one node when the app is replicated, annotation rules, duration format, test-flag caveat. Table `shedlock`. Not verified against ShedLock release notes; facts come from project conventions.
 

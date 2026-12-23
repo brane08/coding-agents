@@ -42,13 +42,13 @@ $r = Invoke-Script $gw (J @{ tool_name = 'NotebookEdit'; tool_input = @{ noteboo
 Assert-Match 'deny' $r.Out 'notebook_path checked'
 
 $isWin = [System.IO.Path]::DirectorySeparatorChar -eq '\'
-if (-not $isWin) {
-    $linkTarget = Join-Path $root 'linktarget'
-    New-Item -ItemType Directory -Path $linkTarget | Out-Null
-    & ln -s $linkTarget (Join-Path $proj 'linkdir')
-    $r = Invoke-Script $gw (W (Join-Path $proj 'linkdir/x.txt')) $env1 -WorkDir $proj
-    Assert-Match '"permissionDecision":"deny"' $r.Out 'write through parent symlink to outside is denied'
-}
+$linkTarget = Join-Path $root 'linktarget'
+New-Item -ItemType Directory -Path $linkTarget | Out-Null
+# junctions need no admin rights on Windows
+$linkType = if ($isWin) { 'Junction' } else { 'SymbolicLink' }
+New-Item -ItemType $linkType -Path (Join-Path $proj 'linkdir') -Target $linkTarget | Out-Null
+$r = Invoke-Script $gw (W (Join-Path $proj 'linkdir/x.txt')) $env1 -WorkDir $proj
+Assert-Match '"permissionDecision":"deny"' $r.Out 'write through parent link to outside is denied'
 $r = Invoke-Script $gw '{"tool_name":"Write","tool_input":{"file_path":"a\u0000b"}}' $env1 -WorkDir $proj
 Assert-Match '"permissionDecision":"(deny|ask)"' $r.Out 'unnormalisable path fails closed'
 
@@ -119,19 +119,78 @@ $r = Invoke-Script $mp (Bash 'git status') $env1
 Assert-Equal '' $r.Out 'non-push passes'
 $r = Invoke-Script $mp (Bash 'git push origin main') $env1
 Assert-Equal '' $r.Out 'protected branch passes'
-if (-not $isWin) {
-    $stubs = Join-Path $root 'hookstubs'
-    New-Item -ItemType Directory -Path $stubs | Out-Null
+$stubs = Join-Path $root 'hookstubs'
+New-Item -ItemType Directory -Path $stubs | Out-Null
+if ($isWin) {
+    # .cmd shims (scoop, npm) are a real way gh gets installed, so the stubs double as that case
+    [System.IO.File]::WriteAllText((Join-Path $stubs 'gh.cmd'), "@echo MERGED`r`n")
+    [System.IO.File]::WriteAllText((Join-Path $stubs 'git.cmd'), "@echo feat/stale`r`n")
+} else {
     [System.IO.File]::WriteAllText((Join-Path $stubs 'gh'), "#!/bin/sh`necho MERGED`n")
     [System.IO.File]::WriteAllText((Join-Path $stubs 'git'), "#!/bin/sh`necho feat/stale`n")
     & chmod +x (Join-Path $stubs 'gh') (Join-Path $stubs 'git')
-    $env4 = $env1.Clone(); $env4['PATH'] = $stubs + ':' + $env:PATH
-    foreach ($c in @('git push origin feat/stale', 'gh pr create --fill', 'gh --repo o/r pr create', 'git.exe push', 'GH pr create')) {
-        $r = Invoke-Script $mp (Bash $c) $env4
-        Assert-Match 'already has a merged PR' $r.Out "merged-PR branch denied: $c"
+}
+$env4 = $env1.Clone(); $env4['PATH'] = $stubs + [System.IO.Path]::PathSeparator + $env:PATH
+foreach ($c in @('git push origin feat/stale', 'gh pr create --fill', 'gh --repo o/r pr create', 'git.exe push', 'GH pr create')) {
+    $r = Invoke-Script $mp (Bash $c) $env4
+    Assert-Match 'already has a merged PR' $r.Out "merged-PR branch denied: $c"
+}
+$r = Invoke-Script $mp (Bash 'gh pr list') $env4
+Assert-Equal '' $r.Out 'gh pr list unaffected'
+
+Write-Host 'PowerShell-specific forms'
+$gp = Join-Path $hooks 'guard-git-push.ps1'
+foreach ($c in 'pwsh -c "git push origin main"', 'powershell -NoProfile -Command "git push origin main"', 'cmd /c git push origin main', 'if ($?) { git push origin main }', 'if($?){git push origin main}', '& git push origin main', 'git -C ${dir} push origin main') {
+    $r = Invoke-Script $gp (Bash $c) $env1 -WorkDir $proj
+    Assert-Match '"permissionDecision":"deny"' $r.Out "push denied: $c"
+}
+$nd = Join-Path $hooks 'nudge-delegate.ps1'
+foreach ($c in 'Set-Location x; git status', 'Get-Content a | Select-String b', 'gci -r | select -first 1') {
+    $r = Invoke-Script $nd (Bash $c) $env1 -WorkDir $proj
+    Assert-Match '"permissionDecision":"deny"' $r.Out "denied: $c"
+}
+$cg = Join-Path $hooks 'chain-guard.ps1'
+foreach ($i in 1..7) { $r = Invoke-Script $cg (J @{ tool_name = 'PowerShell'; session_id = 'psl'; tool_input = @{ command = 'gci' } }) $env1 -WorkDir $proj }
+Assert-Match '"permissionDecision":"deny"' $r.Out 'PowerShell tool lookups count toward the chain limit'
+
+Write-Host 'push bypasses'
+$bypass = 'git push origin --all', 'git push --branches origin', 'git push origin :', 'git push origin refs/heads/*:refs/heads/*', 'git push origin heads/main', 'git push origin feat:heads/main',
+    'git --git-dir .git push origin main', 'git --work-tree . push origin main', 'timeout 60 git push origin main', 'bash -lc "git push origin main"', 'if true; then git push origin main; fi', 'eval "git push origin main"',
+    '! git push origin main', "git push origin \`nmain", '{ git push origin main; }', 'sudo -n git push origin main'
+$gpsh = Join-Path $hooks 'guard-git-push.sh'
+foreach ($c in $bypass) {
+    $r = Invoke-Script $gp (Bash $c) $env1 -WorkDir $proj
+    Assert-Match '"permissionDecision":"deny"' $r.Out "push denied: $c"
+    if (-not $isWin) {
+        $o = (Bash $c) | & (Get-Command bash -CommandType Application | Select-Object -First 1).Source $gpsh
+        Assert-Match '"permissionDecision":"deny"' ([string]$o) "bash push denied: $c"
     }
-    $r = Invoke-Script $mp (Bash 'gh pr list') $env4
-    Assert-Equal '' $r.Out 'gh pr list unaffected'
+}
+
+Write-Host 'secret redaction and merged-PR parity'
+Import-Module (Join-Path (Split-Path -Parent $hooks) 'lib/Common.psm1') -Force
+$leaky = 'DB_PASS=hunter2a x postgresql://u:hunter2b@h/db -H "X-Api-Key: hunter2c" -u admin:hunter2d {"api_key":"hunter2e"}'
+Assert-True ((Protect-Secrets $leaky) -notmatch 'hunter2') 'Protect-Secrets masks every form'
+$bashExe = if (-not $isWin) { (Get-Command bash -CommandType Application | Select-Object -First 1).Source }
+foreach ($hookFile in @($la) + @(if ($bashExe) { Join-Path $hooks 'log-ask.sh' })) {
+    Remove-Item (Join-Path $cfg 'state/permission-log.jsonl') -ErrorAction SilentlyContinue
+    $payload = J @{ session_id = 's'; cwd = '/p'; tool_name = 'Bash'; tool_input = @{ command = $leaky } }
+    $payload2 = J @{ session_id = 's'; cwd = '/p'; tool_name = 'mcp__x'; tool_input = @{ api_key = 'hunter2f'; password = 'hunter2g' } }
+    foreach ($pl in $payload, $payload2) {
+        if ($hookFile.EndsWith('.sh')) { $pl | & env "CLAUDE_CONFIG_DIR=$cfg" $bashExe $hookFile }
+        else { $null = Invoke-Script $hookFile $pl $env1 }
+    }
+    $log = Get-Content -Raw (Join-Path $cfg 'state/permission-log.jsonl')
+    Assert-True ($log -match 'redacted' -and $log -notmatch 'hunter2') ("no secret stored by " + (Split-Path -Leaf $hookFile))
+}
+if ($bashExe) {
+    $oldPath = $env:PATH
+    $env:PATH = $env4['PATH']
+    foreach ($c in 'git push origin "feat/stale"', 'env X=1 git push origin feat/stale', '(git push origin feat/stale)', 'bash -c "git push"', 'git --git-dir .git push') {
+        $o = (Bash $c) | & $bashExe (Join-Path $hooks 'guard-merged-pr.sh')
+        Assert-Match 'already has a merged PR' ([string]$o) "bash merged-PR denied: $c"
+    }
+    $env:PATH = $oldPath
 }
 
 $s = Get-TestSummary

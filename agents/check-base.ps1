@@ -25,7 +25,7 @@ function Get-Body {
     foreach ($l in $lines) {
         if ($seen -lt 2) { if ($l -ceq '---') { $seen++ }; continue }
         if ($l -cmatch '^## .* specifics$') { break }
-        $out.Add($l)
+        $out.Add($l.Replace('~/.claude/skills/', '~/.agents/skills/'))
     }
     while ($out.Count -gt 0 -and $out[$out.Count - 1] -eq '') { $out.RemoveAt($out.Count - 1) }
     return , $out.ToArray()

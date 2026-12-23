@@ -26,11 +26,11 @@ $first = $tok[0]
 if ($first -ceq 'psql') {
     if ($cmd -match '-c +["'']? *(select|explain|show|with)[ (]') {
         $cat = 'psql-readonly'
-        $msg = "psql: use 'powershell -NoProfile -ExecutionPolicy Bypass -File ~/.claude/skills/psql-select/select.ps1 `"<sql>`"' for read-only queries (enforced read-only)."
+        $msg = "psql: use 'powershell -NoProfile -ExecutionPolicy Bypass -File `$HOME/.claude/skills/psql-select/select.ps1 `"<sql>`"' for read-only queries (enforced read-only)."
     }
 }
 
-if ($cmd -cmatch '^cd [^&;|]+(&&|;)') {
+if ($cmd -match '^(cd|Set-Location|Push-Location|sl|pushd) [^&;|]+(&&|;)') {
     Add-Nudge $sid 'cd-prefix-deny'
     Write-Decision deny 'Blocked: drop the "cd <dir> &&" prefix (cwd persists; compound commands prompt). Use a path relative to the cwd (absolute only outside the repo; glob a shared directory instead of listing many full paths), plain git in the current repo, mvn ... -pl <module> -am from the repo root, or npm --prefix / pytest <pkg dir>.'
     exit 0
@@ -39,7 +39,7 @@ if ($cmd -cmatch '^cd [^&;|]+(&&|;)') {
     $msg = (($msg + " approvals: run plain 'git ...' in the current repo (it works from any subdirectory); -C defeats allow rules.").Trim())
 }
 
-if ($first -cmatch '^(grep|rg|find|ls|cat|head|tail|wc|sed|awk)$') {
+if ($first -cmatch '^(grep|rg|find|ls|cat|head|tail|wc|sed|awk)$' -or $first -match '^(Get-ChildItem|Get-Content|Select-String|gci|gc|sls|dir|type)$') {
     $unquoted = [regex]::Replace($cmd, '"([^"\\]|\\.)*"', '')
     $unquoted = [regex]::Replace($unquoted, "'[^']*'", '')
     if ($unquoted -match '\||;|&&') {

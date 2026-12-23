@@ -15,6 +15,6 @@
 - Signed-cookie plans: preprocessor HMAC-SHA256 over the id string with the app's cookie secret; the id must exist in the
   DB the app is actually running against, with the role the sampler assumes (wrong id → anonymous → 403 for the wrong reason).
 - Before handing a run to a subagent, smoke each negative-path request yourself with httpie
-  (`uvx --from httpie http --ignore-stdin --print=h GET <url> "Cookie:GROCERY_USER=<id>.<sig>"`), with a positive control per
+  (`uvx --from httpie http --ignore-stdin --print=h GET <url> "Cookie:APP_USER=<id>.<sig>"`), with a positive control per
   role. 401 everywhere = cookie signing/secret wrong (read the secret from application.yml at runtime, don't inline it).
 - Check port with `lsof -nP -iTCP:<port> -sTCP:LISTEN` (curl is not allowed in this setup).

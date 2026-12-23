@@ -11,9 +11,9 @@ Covers: testing CDI beans (`@Inject` field injection, `AFTER_SUCCESS` observers,
 ### No-boot unit test of an `@Inject` bean (package-private fields)
 ```java
 // bean: @Inject AgentProductQueries productQueries; @Inject ToolContext toolContext;  (package-private, no setters)
-groceryTools = new GroceryTools();                 // test in the same package
-groceryTools.productQueries = mock(AgentProductQueries.class);
-groceryTools.toolContext = new ToolContext();      // real value object when it is a simple holder
+agentTools = new AgentTools();                 // test in the same package
+agentTools.productQueries = mock(AgentProductQueries.class);
+agentTools.toolContext = new ToolContext();      // real value object when it is a simple holder
 ```
 No `@QuarkusTest`, no `@InjectMocks`; runs in ms and under JaCoCo without the Quarkus agent. Entities can be `mock(Product.class)` or plain `new`.
 - Security/role branches: assert WHICH id the dependency got, and that the other path was never taken:
@@ -36,7 +36,7 @@ Needs a real CDI + JTA container, so this one IS a `@QuarkusTest` with `@InjectM
     }
 }
 ```
-`@InjectMock` needs `quarkus-junit-mockito` (test scope; present in agent-quarkus/htmx-quarkus) and a normal-scoped bean (`@ApplicationScoped`).
+`@InjectMock` needs `quarkus-junit-mockito` (test scope; present in agent-quarkus/web-quarkus) and a normal-scoped bean (`@ApplicationScoped`).
 The observer itself (`void onX(@Observes(during=..) E e)`, package-private) can also be called directly in a plain unit test with mocked fields for its catch/else branches (e.g. `CopperException` -> staff notification inside `QuarkusTransaction.requiringNew()`), but then the transaction-phase contract is untested: keep the container test above for that.
 
 ### Unit vs @QuarkusTest split

@@ -11,7 +11,7 @@ if (-not (Get-Module AgentCommon)) { Import-Module (Join-Path (Split-Path -Paren
 $log = Get-SkillLog 'mvn-build'
 $start = Get-EpochSeconds
 $proj = Get-ProjectDir
-Set-Location -LiteralPath $proj
+Set-Location -LiteralPath $proj -ErrorAction Stop
 
 $isReactor = (Test-Path -LiteralPath 'pom.xml') -and ([System.IO.File]::ReadAllText((Resolve-Path 'pom.xml').ProviderPath).Contains('<modules>'))
 
@@ -22,8 +22,15 @@ $a = @($args | ForEach-Object { [string]$_ })
 for ($i = 0; $i -lt $a.Count; $i++) {
     $x = $a[$i]
     if ($x -ceq '--reactor') { $full = $true }
-    elseif ($x -ceq '-pl') { $i++; $module = if ($i -lt $a.Count) { $a[$i] } else { '' } }
+    elseif ($x -ceq '-pl') {
+        if ($i + 1 -ge $a.Count) { Write-Host 'ERROR: -pl needs a module name'; exit 2 }
+        $i++; $module = $a[$i]
+    }
+    elseif (@('-P', '-D', '-f', '-s', '-gs', '-t', '-T', '-rf', '--activate-profiles', '--define', '--file', '--settings', '--global-settings', '--toolchains', '--threads', '--resume-from') -ccontains $x) {
+        Write-Host "ERROR: attach the value to $x (-Pnative, -Dk=v, --threads=2)"; exit 2
+    }
     elseif ($x.StartsWith('-')) { $extra += $x }
+    elseif ($module -ne '') { Write-Host "ERROR: one module only, got '$module' and '$x'"; exit 2 }
     else { $module = $x }
 }
 

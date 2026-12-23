@@ -23,7 +23,7 @@ run their scripts as `bash ~/.agents/skills/<name>/<script>.sh` (any of bash, zs
 | `mvn-test` | running Maven tests | `test.sh <module> [TestClass]` (no flags) |
 | `mvn-build` | build or package a module | `build.sh <module>` or `build.sh --reactor` |
 | `ng-verify` | Angular typecheck and unit tests | `verify.sh <app-dir> --summary` |
-| `quarkus-dev` | start `quarkus:dev` in the background | `QUARKUS_PORT=8102 dev.sh` |
+| `quarkus-dev` | start `quarkus:dev` in the background | `dev.sh 8102 [module-dir]` |
 | `flyway-check` | migration status (read-only) | `flyway-check.sh [db]` |
 | `guarded-fs` | rm/mv/cp confined to the working directory | `guarded-fs.sh rm\|mv\|cp ...` |
 | `pr-squash-sync` | sync, squash, push or open a PR | `sync-check.sh <default-branch>` |

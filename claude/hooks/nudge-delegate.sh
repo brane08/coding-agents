@@ -18,7 +18,7 @@ now=$(date +%s)
 cat_=""
 
 # Strip leading env assignments (FOO=bar cmd ...) and a leading `cd x &&`.
-first=$(printf '%s' "$cmd" | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*//; s/^cd [^&;]* *(&&|;) *//' | awk '{print $1}')
+first=$(printf '%s' "$cmd" | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*//; s/^cd [^&;]* *(&&|;) *//' | awk 'NR==1 {print $1}')
 
 msg=""
 case "$first" in

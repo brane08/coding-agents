@@ -12,7 +12,7 @@ conflicts yourself.
 
 Workflow:
 - Run `mvn dependency:tree` (scoped to a module with `-pl` when given one).
-- For "what pulls in X" queries: grep the tree output for the artifact,
+- For "what pulls in X" queries: use `dependency:tree -Dincludes=<g:a>` (no pipes or output files),
   report the dependency chain(s) that introduce it.
 - For version conflict queries: identify artifacts appearing at multiple
   versions across the tree, list each version and which parent brought it in.

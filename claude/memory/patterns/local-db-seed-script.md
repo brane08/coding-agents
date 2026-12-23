@@ -1,7 +1,7 @@
 # Single local DB seed/reset script
 
 One self-contained entry point (`database/seed.sh`) for every local seed/reset task on a dev Postgres,
-instead of several scripts people and agents must remember. Reference impl: academy `database/seed.sh`.
+instead of several scripts people and agents must remember. Reference shape: `database/seed.sh`.
 
 ## Why one script
 - One thing to document, one thing to allow-list (`Bash(bash database/seed.sh*)`), one log.
@@ -40,6 +40,6 @@ instead of several scripts people and agents must remember. Reference impl: acad
   `delegation-audit-log.md`); confirm in a fresh session after adding the rule.
 
 ## Gotchas
-- Loader tests need the test schema built first (grocery-shop: 14 loader tests failed on a build without `-DskipTests`
-  before `grocery_test` existed): seed the test schema before `mvn package` without `-DskipTests`.
+- Loader tests need the test schema built first (app-b: 14 loader tests failed on a build without `-DskipTests`
+  before `app_b_test` existed): seed the test schema before `mvn package` without `-DskipTests`.
 - A baseline fold changes the V1.0_00 checksum: use `dev --reset --yes` (and `test`), never `flyway:repair`.

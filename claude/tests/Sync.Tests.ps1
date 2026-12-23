@@ -115,11 +115,38 @@ foreach ($p in 'admin', 'sandbox') {
     Assert-True (@($timeouts | Where-Object { $_ -lt 15 }).Count -eq 0) "settings.$p.windows.json hook timeouts allow for powershell.exe startup (>=15s)"
     $ok = $true
     foreach ($c in $cmds) {
-        if ($c -notmatch '^powershell\.exe -NoProfile -ExecutionPolicy Bypass -File @@HOME@@/\.claude/(hooks/[A-Za-z-]+\.ps1)$') { $ok = $false; continue }
+        if ($c -notmatch '^powershell\.exe -NoProfile -ExecutionPolicy Bypass -File "@@HOME@@/\.claude/(hooks/[A-Za-z-]+\.ps1)"$') { $ok = $false; continue }
         if (-not (Test-Path (Join-Path $claudeDir $Matches[1]))) { $ok = $false }
     }
     Assert-True $ok "settings.$p.windows.json hook commands are PowerShell and point at existing scripts"
     Assert-True ($text -notmatch 'bash |zsh |ksh |\.sh[ "*)]') "settings.$p.windows.json has no bash script references"
+}
+# The generic tree carries copies of the claude/ skill scripts; only tool paths may differ.
+$repoDir = Split-Path -Parent $claudeDir
+$agentSkills = Join-Path $repoDir 'agents/skills'
+foreach ($f in Get-ChildItem -LiteralPath $agentSkills -Recurse -File | Where-Object { $_.Extension -in '.sh', '.sql' }) {
+    $rel = $f.FullName.Substring($agentSkills.Length + 1)
+    $norm = { param($p) [System.IO.File]::ReadAllText($p) -replace '(CLAUDE|AGENT)_PROJECT_DIR', 'X' -replace '\.(claude|agents)', '.T' }
+    Assert-True ((& $norm $f.FullName) -ceq (& $norm (Join-Path $claudeDir "skills/$rel"))) "agents and claude copies match: $rel"
+}
+# Copilot auto-approve: a matching false entry wins over any true one
+foreach ($name in 'vscode-settings.snippet.json', 'vscode-settings.windows.snippet.json') {
+    $map = ([System.IO.File]::ReadAllText((Join-Path $repoDir "copilot/$name")) | ConvertFrom-Json).'chat.tools.terminal.autoApprove'
+    $approved = {
+        param($cmd)
+        $hits = @($map.PSObject.Properties | Where-Object { $cmd -cmatch $_.Name.Substring(1, $_.Name.Length - 2) })
+        return ($hits.Count -gt 0 -and @($hits | Where-Object { -not $_.Value }).Count -eq 0)
+    }
+    foreach ($c in 'find . -delete', 'find . -exec rm {} +', 'sort -ro a b', 'git diff --output=x', 'git stash clear', 'cat .env', 'cat app/.env.local', 'cat application-prod.yml', 'java -jar x.jar', 'mvn deploy', 'uv run rm -rf src') {
+        Assert-True (-not (& $approved $c)) "$name does not auto-approve: $c"
+    }
+    $unixOnly = if ($name -notmatch 'windows') { 'find . -name x', 'sort a.txt' }
+    foreach ($c in @($unixOnly) + 'cat .env.example','java -version', 'mvn -pl m test', 'uv run pytest') {
+        Assert-True (& $approved $c) "$name auto-approves: $c"
+    }
+}
+foreach ($f in Get-ChildItem -LiteralPath $claudeDir -Filter 'settings.*.json') {
+    Assert-True ([System.IO.File]::ReadAllText($f.FullName) -notmatch 'brane08/(?!coding-agents)') "$($f.Name) names no private repository"
 }
 $manifestPaths = Read-Manifest (Join-Path $claudeDir 'MANIFEST')
 $missingPs1 = @(Get-ChildItem -Path (Join-Path $claudeDir 'hooks'), (Join-Path $claudeDir 'skills') -Recurse -Filter '*.ps1' -File | ForEach-Object {
@@ -127,6 +154,59 @@ $missingPs1 = @(Get-ChildItem -Path (Join-Path $claudeDir 'hooks'), (Join-Path $
     if ($manifestPaths -cnotcontains $rel) { $rel }
 })
 Assert-Equal '' ($missingPs1 -join ',') 'every hook/skill .ps1 is listed in MANIFEST'
+
+# The synced SKILL.md tells the model what to run; an allow rule must match that exact command.
+foreach ($p in 'admin', 'sandbox') {
+    $allow = @(([System.IO.File]::ReadAllText((Join-Path $claudeDir "settings.$p.windows.json")) | ConvertFrom-Json).permissions.allow)
+    $missed = @()
+    $seen = 0
+    foreach ($skill in (Get-ChildItem -LiteralPath (Join-Path $claudeDir 'skills') -Directory)) {
+        $md = Join-Path $skill.FullName 'SKILL.md'
+        foreach ($m in [regex]::Matches((ConvertTo-WindowsPrompt ([System.IO.File]::ReadAllText($md))), 'powershell -NoProfile -ExecutionPolicy Bypass -File \$HOME/\.claude/skills/[\w./-]+\.ps1')) {
+            $seen++
+            foreach ($tool in 'Bash', 'PowerShell') {
+                $cmd = $m.Value + ' x'
+                if (-not @($allow | Where-Object { $_.StartsWith("$tool(") -and $cmd -like ($_.Substring($tool.Length + 1).TrimEnd(')')) })) { $missed += "$tool $($m.Value)" }
+            }
+        }
+    }
+    Assert-True ($seen -gt 5 -and $missed.Count -eq 0) "settings.$p.windows.json allows every skill command in the synced docs" (($missed | Sort-Object -Unique) -join '; ')
+}
+
+# Windows PowerShell 5.1 reads BOM-less scripts as ANSI, so sources must stay ASCII.
+$nonAscii = @(Get-ChildItem -LiteralPath (Split-Path -Parent $claudeDir) -Recurse -File |
+    Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' -and [System.IO.File]::ReadAllText($_.FullName) -cmatch '[^\x00-\x7F]' } | ForEach-Object { $_.Name })
+Assert-True ($nonAscii.Count -eq 0) 'PowerShell sources are ASCII only' ($nonAscii -join ' ')
+
+# Two module directories (the real Windows layout) must both be written; AGENT_MODULE_DIR hides this.
+$m1 = New-TempDir; $m2 = New-TempDir
+$written = & (Get-Module Common) { param($a, $b) function Get-UserModuleDirs { return , @($a, $b) }; Install-AgentCommon -WarningAction SilentlyContinue } $m1 $m2
+Assert-True ($written.Count -eq 2 -and (Test-Path (Join-Path $m1 'AgentCommon/Common.psm1')) -and (Test-Path (Join-Path $m2 'AgentCommon/Common.psm1'))) 'module registers into two directories'
+
+foreach ($p in 'admin', 'sandbox') {
+    foreach ($suffix in '', '.windows') {
+        $perm = ([System.IO.File]::ReadAllText((Join-Path $claudeDir "settings.$p$suffix.json")) | ConvertFrom-Json).permissions
+        Assert-True (@($perm.allow | Where-Object { $_ -cmatch '^(Bash|PowerShell)\([A-Z_]+=\*' }).Count -eq 0) "settings.$p$suffix.json has no env-prefix wildcard allow"
+        Assert-True ($perm.allow -cnotcontains 'Bash(git -c core.editor=true *)') "settings.$p$suffix.json does not allow every git subcommand"
+    }
+    $perm = ([System.IO.File]::ReadAllText((Join-Path $claudeDir "settings.$p.windows.json")) | ConvertFrom-Json).permissions
+    foreach ($r in 'PowerShell(Remove-Item *)', 'PowerShell(Invoke-WebRequest *)', 'PowerShell(Get-Content *.env*)', 'PowerShell(mvn * deploy*)') {
+        Assert-True ($perm.deny -ccontains $r) "settings.$p.windows.json denies $r"
+    }
+    Assert-True ($perm.ask -ccontains 'PowerShell(git reset --hard*)') "settings.$p.windows.json asks for git reset --hard"
+}
+if (-not (Test-WindowsHost) -and (Get-Command bash -ErrorAction SilentlyContinue)) {
+    # the wired hook command must block on a fresh config, before anything created state/
+    foreach ($p in 'admin', 'sandbox') {
+        $fresh = New-TempDir
+        & env "HOME=$fresh" bash (Join-Path $claudeDir 'sync-claude-config.sh') $p | Out-Null
+        Remove-Item -Recurse -Force (Join-Path $fresh '.claude/state')
+        $cfg = [System.IO.File]::ReadAllText((Join-Path $fresh '.claude/settings.json')) | ConvertFrom-Json
+        $wired = @($cfg.hooks.PreToolUse | ForEach-Object { $_.hooks } | Where-Object { $_.command -match 'guard-git-push' })[0].command
+        $o = '{"tool_input":{"command":"git push --force origin main"}}' | & env "HOME=$fresh" sh -c $wired
+        Assert-Match '"permissionDecision":"deny"' ([string]$o) "$p push guard blocks on a fresh install"
+    }
+}
 
 Write-Host 'Tree installs (agents/, copilot/)'
 $repoRoot = Split-Path -Parent $claudeDir

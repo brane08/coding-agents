@@ -63,7 +63,7 @@ Subclass `PersistentScottyEngine` overriding only `run`, `notify`, `queryActiveW
 - Keep `PersistentWorkflow<Long>` data type in harness (`Workflow<Long>`); custom data types are a production constraint (see project CLAUDE.md), not a test one.
 
 ## Production wiring on Quarkus (constraints that held in two repos)
-- Workflow data type must be `PersistentWorkflow<Long>` (grocery-shop). Custom data types fail deserialization (classloader isolation). A separate project uses `PersistentWorkflow<XxxData>` with a `Serializable` data class; check per project before changing.
+- Workflow data type must be `PersistentWorkflow<Long>` (app-b). Custom data types fail deserialization (classloader isolation). A separate project uses `PersistentWorkflow<XxxData>` with a `Serializable` data class; check per project before changing.
 - Register workflow classes explicitly via `WorkflowProvider` (`CustomWorkflowRepository(pkgs, cl, explicitClasses)`): Guava `ClassPath` cannot enumerate `QuarkusClassLoader`.
 - `CDIInjector.getBean()` must use `Object.class` as the type parameter, not `bean.getClass()` (CDI client proxy class breaks the lookup).
 - Table cleanup FK order before deleting workflow rows: `cop_workflow_instance_error` -> `cop_wait` -> `cop_response` -> `cop_queue` -> `cop_workflow_instance`.

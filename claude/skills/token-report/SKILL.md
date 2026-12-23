@@ -7,7 +7,7 @@ disable-model-invocation: true
 # Token report
 
 Run: bash ~/.claude/skills/token-report/report.sh
-One project (name substring): bash ~/.claude/skills/token-report/report.sh grocery
+One project (name substring): bash ~/.claude/skills/token-report/report.sh my-app
 
 Prints two tables (main sessions, subagent transcripts) with sessions, messages, input, output, cache_read, cache_create and cache_read per message, one row per model plus a TOTAL.
 

@@ -24,7 +24,7 @@ foreach ($seg in (Split-CommandSegments $cmd)) {
     $gitSub = ''
     if ($w[0] -ceq 'git') {
         for ($k = 1; $k -lt $w.Count; $k++) {
-            if ($w[$k] -ceq '-C' -or $w[$k] -ceq '-c') { $k++; continue }
+            if (@('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') -ccontains $w[$k]) { $k++; continue }
             if ($w[$k].StartsWith('-')) { continue }
             $gitSub = $w[$k]; break
         }

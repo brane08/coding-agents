@@ -3,6 +3,11 @@
 set -euo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
+# optional 2nd arg: module directory inside the project to run from
+if [ -n "${2:-}" ]; then
+  case "/$2/" in //*|*/../*) echo "ERROR: module dir must be a relative path inside the project: $2"; exit 2 ;; esac
+  cd "$2"
+fi
 
 LOGDIR="$(pwd)/.claude/logs"
 mkdir -p "$LOGDIR"

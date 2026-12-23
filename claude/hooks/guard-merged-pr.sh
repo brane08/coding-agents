@@ -17,7 +17,7 @@ protected=${CLAUDE_PROTECTED_BRANCHES:-main master}
 git_subcmd() {
   while [ $# -gt 0 ]; do
     case "$1" in
-      -C|-c) shift 2 ;;
+      -C|-c|--git-dir|--work-tree|--namespace|--super-prefix|--config-env) shift 2 ;;
       -*) shift ;;
       *) printf '%s' "$1"; return ;;
     esac
@@ -26,13 +26,41 @@ git_subcmd() {
 
 hit=0
 pushed=""
+split_cmd=${cmd//\\$'\n'/ }
+split_cmd=${split_cmd//\$\(/$'\n'}
 while IFS= read -r seg; do
   # shellcheck disable=SC2086
   set -f
   set -- $seg
   set +f
-  while [ $# -gt 0 ] && printf '%s' "$1" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*='; do shift; done
-  case "${1:-}" in
+  # drop quotes and a leading ( or { so `git push origin "main"` / `(git push ...)` are seen plainly
+  args=()
+  for w in "$@"; do w=${w#[\(\{]}; w=${w//[\"\']/}; [ -n "$w" ] && args+=("$w"); done
+  [ ${#args[@]} -gt 0 ] || continue
+  set -- "${args[@]}"
+  # skip VAR=x assignments, wrappers/keywords (up to the git or shell they run) and `sh -c`
+  while [ $# -gt 0 ]; do
+    case "${1##*/}" in
+      [A-Za-z_]*=*) shift ;;
+      env|command|exec|sudo|nohup|time|timeout|nice|stdbuf|setsid|xargs|eval|if|then|elif|else|while|until|do|'!'|pwsh|powershell|cmd)
+        shift
+        while [ $# -gt 0 ]; do
+          case "${1##*/}" in git|sh|bash|zsh|dash) break ;; *) shift ;; esac
+        done ;;
+      sh|bash|zsh|dash)
+        shift
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --*) shift ;;
+            -*c*) shift; break ;;
+            -*) shift ;;
+            *) break ;;
+          esac
+        done ;;
+      *) break ;;
+    esac
+  done
+  case "${1##*/}" in
     git)
       case "$(git_subcmd "${@:2}")" in
         push)
@@ -49,7 +77,7 @@ while IFS= read -r seg; do
     gh)  case " $* " in *" pr create"*) hit=1 ;; esac ;;
   esac
 done <<EOF
-$(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n')
+$(printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n')
 EOF
 [ "$hit" = 1 ] || exit 0
 

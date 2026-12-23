@@ -20,7 +20,7 @@ foreach ($x in @($args | ForEach-Object { [string]$_ })) {
     else { $dir = $x }
 }
 
-Set-Location -LiteralPath $dir
+Set-Location -LiteralPath $dir -ErrorAction Stop
 
 if (-not (Test-Path -LiteralPath 'tsconfig.app.json')) {
     Write-Host "ERROR: no tsconfig.app.json in $dir -- not an Angular app root?"

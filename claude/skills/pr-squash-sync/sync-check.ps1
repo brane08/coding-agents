@@ -31,5 +31,6 @@ Write-Host '== log'
 if ($branch -and (Get-Command gh -ErrorAction SilentlyContinue)) {
     Write-Host "== PRs for $branch"
     & gh pr list --head $branch --state all --limit 5 --json number,state | ForEach-Object { Write-Host $_ }
+    exit $LASTEXITCODE
 }
 exit 0

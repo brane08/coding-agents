@@ -29,9 +29,11 @@ FULL_REACTOR=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --reactor) FULL_REACTOR=true ;;
+    -P|-D|-f|-s|-gs|-t|-T|-rf|--activate-profiles|--define|--file|--settings|--global-settings|--toolchains|--threads|--resume-from)
+      echo "ERROR: attach the value to $1 (-Pnative, -Dk=v, --threads=2)"; exit 2 ;;
     -pl) [ $# -ge 2 ] || { echo "ERROR: -pl needs a module name"; exit 2; }; shift; MODULE="$1" ;;
     -*) EXTRA_ARGS+=("$1") ;;
-    *) MODULE="$1" ;;
+    *) [ -z "$MODULE" ] || { echo "ERROR: one module only, got '$MODULE' and '$1'"; exit 2; }; MODULE="$1" ;;
   esac
   shift
 done
@@ -54,11 +56,18 @@ else
 fi
 CMD+=(${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
 
+# mask secret values in the finished log
+redact() {
+  sed -E -e 's#([A-Za-z0-9_.-]*(TOKEN|SECRET|PASS|PWD|API_?KEY|token|secret|pass|api_?[Kk]ey)[A-Za-z0-9_.-]*)=[^[:space:];&]+#\1=<redacted>#g' \
+         -e 's#(://[^/[:space:]:@]+:)[^/[:space:]@]+@#\1<redacted>@#g' \
+         -e 's#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1<redacted>#g' "$1" > "$1.tmp" && mv -f "$1.tmp" "$1"
+}
 echo "Running: ${CMD[*]}"
 set +e
 "${CMD[@]}" 2>&1 | tee "$LOG"
 EXIT=${PIPESTATUS[0]}
 set -e
+redact "$LOG"
 
 END=$(date +%s)
 DURATION=$((END - START))
@@ -79,6 +88,7 @@ if [ $EXIT -eq 0 ] && [ "${PULL_SOURCES:-1}" != "0" ]; then
     else
       echo "(sources pull failed; see $LOG)"
     fi
+    redact "$LOG"
   fi
 fi
 

@@ -24,5 +24,5 @@ Finds stale query names that compile fine: a native SQL column rename → 500, J
 - Tests are non-hermetic if they hit a live DB + seed ids (same as the rest of the suite) — note it; Testcontainers is the later fix.
 - Workflow/engine POSTs return 503 when the engine is disabled in test profile — leave out, test the DB row via an injected service.
 
-## Applying to another project (e.g. grocery shop)
+## Applying to another project (e.g. a second app)
 Swap `token(role)` for that app's auth (cookie session → `.cookie(...)`), roles customer/staff/admin/driver, seed ids from its own DB; keep CSV columns and test class identical.

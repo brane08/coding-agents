@@ -6,8 +6,8 @@ Read before any delegation/permission/context audit.
   (routing) and `delegation-audit/ctx.py` (context/compaction). Main-thread turns only
   (exclude sidechains); dedupe by message id.
 - Permission prompts: `delegation-audit/permissions.py --since <date> [--profile both]` →
-  report, and new allow/env entries written into repo `settings.<profile>.json` from the
-  `log-ask.sh` log (`--dry-run` to preview); never add rules from memory of a prompt.
+  report only; `--apply` writes new allow rules into repo `settings.<profile>.json` from the
+  `log-ask.sh` log (env values are never copied); never add rules from memory of a prompt.
 - Always report: window checked (dates, session count, per project); routing violation rate vs
   the last log entry; peak context + context at compaction + compactions per session + turns
   between compactions; turns/tokens per model (main vs subagents) with the share of

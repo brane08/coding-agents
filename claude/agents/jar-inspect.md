@@ -24,7 +24,7 @@ Workflow:
 - javap only when the dispatcher's prompt explicitly says "javap ok": signatures via
   `javap -p -cp <jar> <fully.qualified.Class>`; implementation detail, only when a signature
   doesn't answer the question, via `javap -p -c -cp <jar> <fully.qualified.Class>`. Use
-  `unzip -l <jar>` to find a class name; grep the `javap` output for the specific
+  `unzip -l <jar>` to find a class name; read the `javap` output directly (no pipes); report only the
   method/field asked about rather than dumping the whole class.
 - If the answer depends on a related class (superclass, an interface, a returned
   type), inspect that one too rather than guessing from the name.

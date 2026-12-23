@@ -11,7 +11,7 @@ Run one of:
 
 ```
 bash ~/.agents/skills/mvn-test/test.sh mono-quarkus                       # all tests
-bash ~/.agents/skills/mvn-test/test.sh mono-quarkus StudentResourceTest   # specific class
+bash ~/.agents/skills/mvn-test/test.sh mono-quarkus UserResourceTest   # specific class
 bash ~/.agents/skills/mvn-test/test.sh data-hibernate                     # data-hibernate (+ upstream modules)
 ```
 

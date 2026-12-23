@@ -31,8 +31,8 @@ print_table() {
     return
   fi
   local rows
-  # stage 1 runs per batch of files (xargs keeps the argument list short); stage 2 aggregates the records
-  rows="$(printf '%s\0' "${files[@]}" | xargs -0 jq -c -f "$here/select.jq" | jq -r -n -f "$here/usage.jq")" \
+  # stage 1 reads one file at a time and skips unparsable (truncated) lines; stage 2 aggregates the records
+  rows="$(set -o pipefail; printf '%s\0' "${files[@]}" | xargs -0 jq -c -R "$(printf 'fromjson? | ')$(cat "$here/select.jq")" | jq -r -n -f "$here/usage.jq")" \
     || { echo "token-report: jq failed" >&2; return 1; }
   local table
   table="$(printf 'model\tsessions\tmsgs\tinput\toutput\tcache_read\tcache_create\tcache_read/msg\n%s\n' "$rows")"

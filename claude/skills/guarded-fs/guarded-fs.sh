@@ -27,16 +27,16 @@ resolve() {
     done
   fi
   if [[ -d "$p" && "$follow" = 1 ]]; then
-    printf '%s\n' "$(cd "$p" && pwd -P)"
+    printf '%s\n' "$(cd -P "$p" && pwd -P)"
   elif [[ -e "$p" ]]; then
-    dir=$(cd "$(dirname "$p")" && pwd -P)
+    dir=$(cd -P "$(dirname "$p")" && pwd -P)
     base=$(basename "$p")
     printf '%s/%s\n' "$dir" "$base"
   else
     dir=$(dirname "$p")
     base=$(basename "$p")
     if [[ -d "$dir" ]]; then
-      printf '%s/%s\n' "$(cd "$dir" && pwd -P)" "$base"
+      printf '%s/%s\n' "$(cd -P "$dir" && pwd -P)" "$base"
     else
       echo "__NOPARENT__"
     fi
@@ -45,6 +45,12 @@ resolve() {
 
 check_inside() {
   local resolved="$1" label="$2" allow_root="${3:-0}"
+  case "/$label/" in
+    */../*)
+      echo "guarded-fs: blocked — '$label' contains '..', name the path without it" >&2
+      exit 1
+      ;;
+  esac
   if [[ "$allow_root" != 1 ]]; then
     case "$label" in
       .|..|*/.|*/..)
@@ -73,6 +79,29 @@ check_inside() {
   esac
 }
 
+# cp -r writes through links nested in the destination and can copy them from the source: every
+# link inside a tree must stay in the working dir.
+check_links() {
+  local l
+  [[ -d "$1" && ! -L "$1" ]] || return 0
+  while IFS= read -r -d '' l; do
+    check_inside "$(resolve "$l" 1)" "$l" 1
+  done < <(find "$1" -type l -print0)
+}
+
+# Copying or moving a secret file gives it a name the Read/cat deny rules do not cover.
+check_secret() {
+  local f
+  while IFS= read -r f; do
+    case "${f##*/}" in
+      .env.example|.env.sample|.env.template) ;;
+      .env|.env.*|*.env|*.pem|*.key|*.p12|application-prod.*|.netrc|.npmrc)
+        echo "guarded-fs: blocked — '$1' is or contains a secret file ('${f##*/}')" >&2
+        exit 1 ;;
+    esac
+  done < <(printf '%s\n' "$1"; if [[ -d "$1" ]]; then find "$1"; fi)
+}
+
 cmd="${1:-}"
 shift || true
 
@@ -90,6 +119,7 @@ case "$cmd" in
     src_r=$(resolve "$1")
     dst_r=$(resolve "$2" 1)
     check_inside "$src_r" "$1"
+    check_secret "$1"
     if [[ -d "$2" ]]; then
       check_inside "$dst_r" "$2" 1
       check_inside "$(resolve "$2/$(basename "$1")" 1)" "$2/$(basename "$1")"
@@ -104,7 +134,7 @@ case "$cmd" in
     for a in "$@"; do
       case "$a" in
         --recursive) flags+=("$a") ;;
-        -[rRpPfnavL]|-[rRpPfnavL][rRpPfnavL]|-[rRpPfnavL][rRpPfnavL][rRpPfnavL]) flags+=("$a") ;;
+        -[rRpPfnav]|-[rRpPfnav][rRpPfnav]|-[rRpPfnav][rRpPfnav][rRpPfnav]) flags+=("$a") ;;
         -*) echo "guarded-fs: blocked — unsupported cp flag '$a'" >&2; exit 1 ;;
         *) paths+=("$a") ;;
       esac
@@ -116,7 +146,10 @@ case "$cmd" in
       p="${paths[$i]}"
       r=$(resolve "$p" 1)
       check_inside "$r" "$p"
+      check_links "$p"
+      check_secret "$p"
       if [[ -d "$dst" ]]; then
+        check_links "$dst/$(basename "$p")"
         check_inside "$(resolve "$dst/$(basename "$p")" 1)" "$dst/$(basename "$p")"
       fi
     done

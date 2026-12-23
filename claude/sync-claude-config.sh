@@ -48,7 +48,7 @@ if [[ ! -f "$MANIFEST" ]]; then
   exit 1
 fi
 
-mkdir -p "$DEST_DIR"
+mkdir -p "$DEST_DIR" "$DEST_DIR/state"   # hooks redirect stderr into state/
 
 # PowerShell files (*.ps1, *.psm1, *.psd1) are only installed by sync-claude-config.ps1.
 skip_rel() {

@@ -20,7 +20,7 @@ Read when the task touches the area; CLAUDE.md keeps the one-line version.
 - Third-party jar API: prefer source (`-sources.jar`, `unzip -p`) over `javap`; javap only when
   no source exists.
 - Flyway status → `quick-triage` running `bash ~/.claude/skills/flyway-check/flyway-check.sh`
-  (`FLYWAY_MODULE=<module>` when the config is in a module); the status script is read-only —
+  (2nd argument = module when the config is in one); the status script is read-only —
   migrate/clean/repair only via explicit `mvn`/`mvnw flyway:*` on local dev DBs. Next migration
   version / pending / listing → `flyway-next` (it Globs the migration dirs; not `ls`, not in the
   main thread). On a local dev DB `flyway:clean`/`repair` are allowed but normally unneeded
@@ -38,10 +38,10 @@ Read when the task touches the area; CLAUDE.md keeps the one-line version.
   local dev DBs only — never prod hosts/names; run only when asked.
 - Python multi-package/uv-workspace repo: scope `pytest` to the relevant package dir(s), not
   repo root — unscoped collection breaks on sibling projects' conftests.
-- Test DB: tests use a separate schema in the same db (`grocery_test`, `academy_test`), not
-  another db; query `<schema>.<table>`. Preferred (academy style): `mvn test` never rebuilds the
+- Test DB: tests use a separate schema in the same db (`<app>_test`), not
+  another db; query `<schema>.<table>`. Preferred (script style): `mvn test` never rebuilds the
   test schema; rebuild only after a migration/seed change via the repo's `recreate-test-db.sh`,
-  then run scoped tests. Grocery still rebuilds on root `mvn test` until migrated — see
+  then run scoped tests. Repos with a root-pom reset still rebuild on root `mvn test` until migrated — see
   `patterns/pre-prod-schema-folding.md` and the repo's db notes.
 
 ## psql
@@ -80,7 +80,7 @@ Read when the task touches the area; CLAUDE.md keeps the one-line version.
   `<project>/.claude/logs/<skill>.log` (self-ignoring dir), never `/tmp`: Read or Grep them
   there; a `/tmp` path is outside the project and prompts.
 - Git worktrees (`git worktree add`, parallel agent sets) go under `<repo>/.claude/worktrees/<name>`,
-  never a sibling dir (e.g. `academy-wt`): the session blocks reads/writes outside the project, so
+  never a sibling dir (e.g. `<repo>-wt`): the session blocks reads/writes outside the project, so
   every grep/cat/edit there prompts. Create the parent dir first; pass subagents the in-project path.
 - Exclude `node_modules` from `find`/`grep` (`--exclude-dir`, `-not -path`) — deny rules block it.
 - `rm`/`mv`/`cp` are denied (admin profile; sandbox: mv/cp ask, `git push`/`git checkout`

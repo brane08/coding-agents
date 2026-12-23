@@ -9,72 +9,24 @@ if [ -z "${BASH_VERSION-}" ]; then
   exit 127
 fi
 
-# Short form against the local Postgres: select.sh "<sql>" | select.sh <db> "<sql>"
-# (host localhost, user postgres, db prore unless given, unaligned tuples-only output).
-# The local Postgres is trusted: any database on it (prore, prore_test, pagila, sakila, ...)
-# is fine to query from any project. Reads only; never point it at a remote or prod host.
-if (( $# >= 1 )) && [[ "$1" != -* ]]; then
-  case $# in
-    1) set -- -h localhost -U postgres -d prore -A -t -c "$1" ;;
-    2) set -- -h localhost -U postgres -d "$1" -A -t -c "$2" ;;
-    *) echo "psql-select: usage: select.sh \"<sql>\" | select.sh <db> \"<sql>\"" >&2; exit 1 ;;
-  esac
-fi
-
-block() { echo "psql-select: blocked — $1" >&2; exit 1; }
-check_host() {
-  case "$1" in
-    localhost|127.0.0.1|::1|/*) ;;
-    *) block "host '$1' is not local; this wrapper only queries the local Postgres. Use plain psql." ;;
-  esac
-}
-check_db() {
-  case "$1" in
-    *=*|*://*) block "-d/--dbname must be a plain database name (no conninfo string or URI)." ;;
-  esac
-}
-
-sql=""
-nc=0
-args=("$@")
-n=$#
-i=0
-while (( i < n )); do
-  a="${args[i]}"
-  case "$a" in
-    -h|--host) check_host "${args[i+1]-}" ;;
-    --host=*) check_host "${a#--host=}" ;;
-    -h?*) check_host "${a#-h}" ;;
-    -d|--dbname) check_db "${args[i+1]-}" ;;
-    --dbname=*) check_db "${a#--dbname=}" ;;
-    -d?*) check_db "${a#-d}" ;;
-  esac
-  case "$a" in
-    -c)
-      nc=$(( nc + 1 ))
-      i=$(( i + 1 ))
-      sql="${args[i]-}"
-      ;;
-    -c?*|--command|--command=*|-f|-f?*|--file|--file=*)
-      echo "psql-select: blocked — use a single '-c <sql>' (no --command/-f/--file/-c<sql>). Use plain psql." >&2
-      exit 1
-      ;;
-    -[a-zA-Z]*c)
-      echo "psql-select: blocked — combined short flags ending in -c; pass '-c' separately." >&2
-      exit 1
-      ;;
-    -o|-o?*|--output|--output=*|-L|-L?*|--log-file|--log-file=*)
-      echo "psql-select: blocked — -o/--output and -L/--log-file write to disk. Use plain psql." >&2
-      exit 1
-      ;;
-  esac
-  i=$(( i + 1 ))
-done
-
-if (( nc != 1 )) || [[ -z "$sql" ]]; then
-  echo "psql-select: need exactly one -c argument; use plain psql for interactive/file mode" >&2
-  exit 1
-fi
+# Usage: select.sh "<sql>" | select.sh <db> "<sql>". Nothing else is accepted: psql options and
+# conninfo strings can lift the read-only setting, run shell commands or reach other hosts.
+# Always localhost, unaligned tuples-only. User: $PSQL_SELECT_USER (default postgres). The checks
+# below cannot stop every server function a superuser can call: use a read-only role
+# (readonly-role.sql) and set PSQL_SELECT_USER to it.
+usage() { echo 'psql-select: usage: select.sh "<sql>" | select.sh <db> "<sql>" (no psql options; use plain psql)' >&2; exit 1; }
+db=prore
+case $# in
+  1) sql="$1" ;;
+  2) db="$1"; sql="$2" ;;
+  *) usage ;;
+esac
+[[ "$db" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || usage
+[[ -n "$sql" && "$sql" != -* ]] || usage
+user="${PSQL_SELECT_USER:-postgres}"
+[[ "$user" =~ ^[A-Za-z0-9_]+$ ]] || usage
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE
+set -- -h localhost -U "$user" -d "$db" -A -t -c "$sql"
 
 trimmed="${sql#"${sql%%[![:space:]]*}"}"
 trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"

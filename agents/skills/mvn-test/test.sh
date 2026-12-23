@@ -50,11 +50,18 @@ else
   CMD=(mvn verify)
 fi
 
+# mask secret values in the finished log
+redact() {
+  sed -E -e 's#([A-Za-z0-9_.-]*(TOKEN|SECRET|PASS|PWD|API_?KEY|token|secret|pass|api_?[Kk]ey)[A-Za-z0-9_.-]*)=[^[:space:];&]+#\1=<redacted>#g' \
+         -e 's#(://[^/[:space:]:@]+:)[^/[:space:]@]+@#\1<redacted>@#g' \
+         -e 's#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1<redacted>#g' "$1" > "$1.tmp" && mv -f "$1.tmp" "$1"
+}
 echo "Running: ${CMD[*]}"
 set +e
 "${CMD[@]}" 2>&1 | tee "$LOG"
 EXIT=${PIPESTATUS[0]}
 set -e
+redact "$LOG"
 
 END=$(date +%s)
 DURATION=$((END - START))

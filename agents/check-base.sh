@@ -24,7 +24,7 @@ body() {
     /^## .* specifics$/ { exit }
     /^$/ { blank++; next }
     { while (blank > 0) { print ""; blank-- } print }
-  ' "$1"
+  ' "$1" | sed 's|~/\.claude/skills/|~/.agents/skills/|g'
 }
 
 desc() { grep -m1 '^description:' "$1" || true; }

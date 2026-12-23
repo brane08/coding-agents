@@ -50,7 +50,7 @@ is_protected() {
 git_subcmd() {
   while [ $# -gt 0 ]; do
     case "$1" in
-      -C|-c) shift 2 ;;
+      -C|-c|--git-dir|--work-tree|--namespace|--super-prefix|--config-env) shift 2 ;;
       -*) shift ;;
       *) printf '%s' "$1"; return ;;
     esac
@@ -60,7 +60,8 @@ git_subcmd() {
 # A compound line may hold several commands; check each git push separately.
 # Split on ; && || and newlines.
 # Command substitution, backticks and parentheses also start a new command: split on those too.
-split_cmd=${cmd//\$\(/$'\n'}
+split_cmd=${cmd//\\$'\n'/ }          # join backslash line continuations
+split_cmd=${split_cmd//\$\(/$'\n'}
 printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg; do
   # shellcheck disable=SC2086
   set -f
@@ -68,22 +69,28 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
   set +f
   # drop quotes and a leading ( or { so `git push origin "main"` / `(git push ...)` are seen plainly
   args=()
-  for w in "$@"; do w=${w#[\(\{]}; w=${w//[\"\']/}; args+=("$w"); done
+  for w in "$@"; do w=${w#[\(\{]}; w=${w//[\"\']/}; [ -n "$w" ] && args+=("$w"); done
+  [ ${#args[@]} -gt 0 ] || continue
   set -- "${args[@]}"
-  # skip VAR=x assignments, wrappers (env/command/exec/sudo/nohup/time + their flags) and `sh -c`
+  # skip VAR=x assignments, wrappers/keywords (up to the git or shell they run) and `sh -c`
   while [ $# -gt 0 ]; do
-    case "$1" in
+    case "${1##*/}" in
       [A-Za-z_]*=*) shift ;;
-      env|command|exec|sudo|nohup|time)
+      env|command|exec|sudo|nohup|time|timeout|nice|stdbuf|setsid|xargs|eval|if|then|elif|else|while|until|do|'!'|pwsh|powershell|cmd)
+        shift
+        while [ $# -gt 0 ]; do
+          case "${1##*/}" in git|sh|bash|zsh|dash) break ;; *) shift ;; esac
+        done ;;
+      sh|bash|zsh|dash)
         shift
         while [ $# -gt 0 ]; do
           case "$1" in
-            -u|-g|-h|-p|-C|-D|-R|-T|-U|--user|--group) shift 2 ;;   # flag taking a value (sudo -u root, env -u NAME)
-            -*|[A-Za-z_]*=*) shift ;;
+            --*) shift ;;
+            -*c*) shift; break ;;
+            -*) shift ;;
             *) break ;;
           esac
         done ;;
-      sh|bash|zsh|dash|*/sh|*/bash|*/zsh|*/dash) if [ "${2:-}" = "-c" ]; then shift 2; else break; fi ;;
       *) break ;;
     esac
   done
@@ -138,6 +145,9 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
         force=1 ;;
       --delete)
         delete=1 ;;
+      --all|--branches)
+        emit deny "git push --all/--branches pushes protected branches too ($protected). Push an explicit refspec instead."
+        exit 0 ;;
       -[!-]*)
         # combined short flags, e.g. -fu / -uf / -df
         case "$w" in *f*) force=1 ;; esac
@@ -152,7 +162,13 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
   done
 
   # +ref is force syntax, e.g. `git push origin +main`
+  set -f
   for r in $refspecs; do
+    case "$r" in
+      :|+:|*'*'*)
+        emit deny "Matching (':') and wildcard refspecs can push protected branches ($protected). Name the branch."
+        exit 0 ;;
+    esac
     case "$r" in
       +*) force=1 ;;
       :*) delete=1 ;;               # `git push origin :main` deletes the remote branch
@@ -162,6 +178,7 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
   # Resolve target branch names. First token after the flags is the remote;
   # anything after that is a refspec. With no refspec, the push targets the
   # current branch.
+  set +f
   targets=""
   n=0
   for r in $refspecs; do
@@ -169,7 +186,7 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
     [ "$n" = 1 ] && continue          # remote name
     r=${r#+}                          # strip force marker
     dst=${r##*:}                      # src:dst -> dst; bare ref -> itself
-    [ "$dst" = HEAD ] && dst=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+    case "$dst" in HEAD|@) false ;; *) true ;; esac || dst=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
     targets="$targets $dst"
   done
 
@@ -179,7 +196,8 @@ printf '%s\n' "$split_cmd" | tr ';&|`()' '\n\n\n\n\n\n' | while IFS= read -r seg
   fi
 
   for t in $targets; do
-    t=${t#refs/heads/}
+    t=${t#refs/}
+    t=${t#heads/}
     if is_protected "$t"; then
       what="push to"
       [ "$force" = 1 ] && what="force-push"

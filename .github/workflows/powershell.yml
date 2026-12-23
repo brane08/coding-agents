@@ -1,0 +1,35 @@
+name: powershell
+
+on:
+  push:
+    paths: ['**.ps1', '**.psm1', '**.psd1', '**.md', 'claude/**', 'agents/**', 'copilot/**', '.github/workflows/powershell.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two jobs instead of a matrix: a step's `shell` cannot read the matrix context.
+jobs:
+  windows-powershell-5:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        shell: powershell
+        run: ./claude/tests/run-all.ps1
+      - name: Check base agents
+        shell: powershell
+        run: ./agents/check-base.ps1 --strict
+
+  powershell-7:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        shell: pwsh
+        run: ./claude/tests/run-all.ps1
+      - name: Check base agents
+        shell: pwsh
+        run: ./agents/check-base.ps1 --strict

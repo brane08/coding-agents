@@ -12,7 +12,7 @@ Reusable facts live in `libs/claude-code-permissions.md` and `patterns/claude-co
 - `~/.claude` made an additional directory; `guard-writes.sh` no longer asks for it; stale "never Bash grep
   under ~/.claude" rule removed. Tested: Bash `grep` on `~/.claude/settings.json` ran without a prompt.
 - Dir rename `claude-config/` -> `claude/` (commit 731a9a2); synced to `~/.claude`.
-- Ask-log audit (academy, grocery-shop, since 2026-10-01): 21 logged asks, 0 `Grep`-tool asks; 7 Bash `grep`
+- Ask-log audit (app-a, app-b, since 2026-10-01): 21 logged asks, 0 `Grep`-tool asks; 7 Bash `grep`
   asks, all on paths outside the project (mostly `~/.claude`), 4 from a `code-search` subagent.
 
 ## Decisions
@@ -34,7 +34,7 @@ Reusable facts live in `libs/claude-code-permissions.md` and `patterns/claude-co
   `--force`/`-f` is undecided.
 - autoMode review (deferred by user): the 39-entry ask log cannot show classifier-only prompts. Of the 18 post-fix
   entries with an allow match, most came from agents spawned before `~/.claude` became an additional directory or from
-  academy/grocery-shop sessions opened before the sync (settings load at session start), so no autoMode prose was
+  app-a/app-b sessions opened before the sync (settings load at session start), so no autoMode prose was
   added. Next: restart those sessions, work normally, re-run the log classification (tool, path kind, main/subagent).
   If prompts remain, add one `autoMode.environment` sentence per remaining shape; leave `soft_deny` unchanged.
 - Test `bash select.sh -c "… || …"`: 7 psql-select prompts had `||` inside quoted SQL; a matcher that splits on `||`

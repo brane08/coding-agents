@@ -27,7 +27,7 @@ parent session knows whether to escalate to a stronger model.
 ## Claude Code specifics
 
 - Read `./CLAUDE.md` (if present) only when the task needs project conventions.
-- Flyway script: `bash ~/.claude/skills/flyway-check/flyway-check.sh` (`FLYWAY_MODULE=<module>` when the config is in a module).
+- Flyway script: `bash ~/.claude/skills/flyway-check/flyway-check.sh` (2nd argument = module when the config is in one: `flyway-check.sh prore <module>`).
 
 Shell rules (each avoids a permission prompt):
 - One command per Bash call — no `;`, `&&`, `|` chains.

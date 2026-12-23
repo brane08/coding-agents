@@ -7,16 +7,15 @@ metadata:
 ---
 # Quarkus Dev Mode
 
-Run: `QUARKUS_PORT=8102 bash ~/.agents/skills/quarkus-dev/dev.sh`
+Run: `bash ~/.agents/skills/quarkus-dev/dev.sh 8102`
 
 App runs at: http://localhost:8102
 Dev UI at: http://localhost:8102/q/dev
 
-Runs `mvn quarkus:dev` in `$AGENT_PROJECT_DIR` (else the current directory); set
-`AGENT_PROJECT_DIR=<abs>/mono-quarkus` rather than changing directory. A process already listening on the port is killed first.
+Runs `mvn quarkus:dev` in `$AGENT_PROJECT_DIR` (else the current directory); for a module pass its directory as the 2nd argument (`dev.sh 8102 mono-quarkus`) rather than changing directory. An existing quarkus/maven process on the port is stopped first; any other process on the port aborts the run.
 Output goes to `<project>/.agents/logs/quarkus-dev.log` (self-ignoring dir).
 
-Stale jars cause `NoSuchMethodError`: always do a full rebuild after module changes.
+Stale jars cause `NoSuchMethodError`: run `mvn install` after module changes (`mvn-build` installs nothing into `~/.m2`).
 
 Report:
 - PID

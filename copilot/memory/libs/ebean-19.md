@@ -57,7 +57,7 @@ doReturn(Timestamp.from(t)).when(row).getTimestamp("created_at");   // null Time
 doReturn(1).when(sqlUpdate).execute();                              // rows affected; 0 = lost-race branch
 verify(db).sqlQuery(contains("b.city = :city"));  verify(sqlQuery).setParameter("city", "Dublin");
 verify(db, never()).sqlQuery(contains("out_for_delivery"));          // branch skipped
-verify(db).sqlUpdate(startsWith("delete from grocery.household_members"));
+verify(db).sqlUpdate(startsWith("delete from app.members"));
 ```
 - Sequential results from one stub: `doReturn(null, row).when(query).findOne();` (exists-check then insert-returning).
 - Using `anyString()` row stubs (`getLong(anyString())` -> same value for all columns) is a quick way to cover a mapper; use named stubs when asserting field mapping.

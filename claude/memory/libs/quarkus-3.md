@@ -11,9 +11,9 @@ Covers: testing CDI beans (`@Inject` field injection, `AFTER_SUCCESS` observers,
 ### No-boot unit test of an `@Inject` bean (package-private fields)
 ```java
 // bean: @Inject AgentProductQueries productQueries; @Inject ToolContext toolContext;  (package-private, no setters)
-groceryTools = new GroceryTools();                 // test in the same package
-groceryTools.productQueries = mock(AgentProductQueries.class);
-groceryTools.toolContext = new ToolContext();      // real value object when it is a simple holder
+agentTools = new AgentTools();                 // test in the same package
+agentTools.productQueries = mock(AgentProductQueries.class);
+agentTools.toolContext = new ToolContext();      // real value object when it is a simple holder
 ```
 No `@QuarkusTest`, no `@InjectMocks`; runs in ms and under JaCoCo without the Quarkus agent. Entities can be `mock(Product.class)` or plain `new`.
 - Security/role branches: assert WHICH id the dependency got, and that the other path was never taken:
@@ -36,7 +36,7 @@ Needs a real CDI + JTA container, so this one IS a `@QuarkusTest` with `@InjectM
     }
 }
 ```
-`@InjectMock` needs `quarkus-junit-mockito` (test scope; present in agent-quarkus/htmx-quarkus) and a normal-scoped bean (`@ApplicationScoped`).
+`@InjectMock` needs `quarkus-junit-mockito` (test scope; present in agent-quarkus/web-quarkus) and a normal-scoped bean (`@ApplicationScoped`).
 The observer itself (`void onX(@Observes(during=..) E e)`, package-private) can also be called directly in a plain unit test with mocked fields for its catch/else branches (e.g. `CopperException` -> staff notification inside `QuarkusTransaction.requiringNew()`), but then the transaction-phase contract is untested: keep the container test above for that.
 
 ### Unit vs @QuarkusTest split
@@ -48,7 +48,7 @@ The observer itself (`void onX(@Observes(during=..) E e)`, package-private) can 
 - `@InjectMock` targets normal-scoped beans only; a `@Singleton`/dependent bean cannot be proxied for mocking, so pick the scope deliberately.
 - Plain-unit tests of beans that rely on interceptors (`@Transactional`, `@CacheResult`) skip the interceptor: assert behaviour only, never "runs in a transaction".
 - Beans with package-private `@Inject` fields must be tested from the same package (or add setters/constructor injection in a separate change).
-- `mvn -f <module>/pom.xml test` skips the root-pom Flyway test-DB reset (repos that have one, e.g. grocery): only valid when the test schema is already current (see project CLAUDE.md). The preferred style (academy) has no root-pom reset: `mvn test` never rebuilds, use the repo's recreate script after migration/seed changes.
+- `mvn -f <module>/pom.xml test` skips the root-pom Flyway test-DB reset (repos that have one): only valid when the test schema is already current (see project CLAUDE.md). The preferred style has no root-pom reset: `mvn test` never rebuilds, use the repo's recreate script after migration/seed changes.
 
 ## JTA / Agroal (3.40)
 - `QuarkusTransaction.requiringNew().run(...)` that ends rollback-only throws `QuarkusTransactionException` (`RollbackException: ARJUNA016053`) on commit: tests must `assertThrows` it (or catch `RuntimeException`) before asserting the rollback.
@@ -57,4 +57,4 @@ The observer itself (`void onX(@Observes(during=..) E e)`, package-private) can 
 - A `@QuarkusTest` can live in a library module (needs `beans.xml`, test-scope `quarkus-junit5` + `quarkus-narayana-jta` + `quarkus-agroal` + `quarkus-jdbc-postgresql`, and a test `application.properties` datasource).
 - Arc removes beans nothing injects statically. Beans reached only by reflection, SPI or dynamic `CDI.current().select(..)` / `Instance<>` lookup need `@Unremovable` (or `quarkus.arc.unremovable-types` for a package). Tests hide the pruning because test classes inject them; it appears only in the packaged app.
 - Packaged app needs `quarkus.package.jar.type=legacy-jar` when a library scans `java.class.path` (COPPER): in fast-jar the classpath is only `quarkus-run.jar`, so it finds 0 workflows. The engine starts lazily on first workflow use, so a broken package only shows then.
-- `htmx-quarkus` cannot run on `data-ebean` by swapping the pom line alone: `quarkus-hibernate-orm` scans Ebean's entities and fails on `@Table(check=...)` (`UnknownAnnotationAttributeException`). Test Ebean-specific behaviour inside `data-ebean`.
+- `web-quarkus` cannot run on `data-ebean` by swapping the pom line alone: `quarkus-hibernate-orm` scans Ebean's entities and fails on `@Table(check=...)` (`UnknownAnnotationAttributeException`). Test Ebean-specific behaviour inside `data-ebean`.

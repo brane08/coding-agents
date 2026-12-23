@@ -3,7 +3,7 @@
 Read when a call is denied/prompted and you need to know why, or before editing hooks/settings.
 
 - `cd <dir> &&` / `;` prefix is denied.
-- Admin profile also denies the 7th consecutive lookup (Bash/Grep/Glob) with no Edit/Write/Agent
+- Both profiles deny the 7th consecutive lookup (Bash/Grep/Glob) with no Edit/Write/Agent
   between → use one `code-search`.
 - Reminders (not denies): read-only psql, `git -C`, inline secrets.
 - `git push` / `gh pr create` from a merged-PR branch is blocked → `pr-squash-sync` skill.
@@ -20,4 +20,5 @@ Read when a call is denied/prompted and you need to know why, or before editing 
 - Denied shell: `find -exec/-delete/-fprint`, `sort -o`/`-uo`, `cat f > out`, `grep -R /abs/path`.
 - Use `git switch` (allowed), not `git checkout` (asks on admin).
 - rm/mv/cp denied (admin profile; sandbox: mv/cp ask, git push and git checkout allowed).
-- Delegation hooks (`nudge-delegate`) only nudge; `chain-guard` blocks chained lookups.
+- `nudge-delegate` denies `cd x &&` and chained lookups and nudges otherwise; `chain-guard` counts
+  consecutive lookups.

@@ -55,7 +55,7 @@ long-form rules. Full delegation/stack/psql/don't detail: `rules/conventions-det
 - DB: PostgreSQL + Flyway, local dev DBs only, run migrations only when asked.
 - Frontend: Angular. Shell: zsh, macOS or Ubuntu/Debian VM — no bash-only syntax unless asked.
 - Python uv-workspace: scope `pytest` to the package dir, not repo root.
-- Test DB: separate schema in the same db (`grocery_test`, `academy_test`); query
+- Test DB: separate schema in the same db (`<app>_test`); query
   `<schema>.<table>`; `mvn test` doesn't rebuild the schema — use `recreate-test-db.sh` after
   migration/seed changes (see `patterns/pre-prod-schema-folding.md`).
 
@@ -90,7 +90,7 @@ Rules (read before the task): config sync → `rules/config-sync.md` · audits/p
 
 ## psql
 - Read-only (SELECT/EXPLAIN/SHOW) → `bash ~/.claude/skills/psql-select/select.sh "<sql>"` or
-  `select.sh <db> "<sql>"`; one `-c`, one statement; never set `PGPASSWORD`. Plain
+  `select.sh <db> "<sql>"`; one statement, no psql options; never set `PGPASSWORD`. Plain
   `psql -h localhost` only for INSERT/UPDATE/DELETE/DDL on the local dev DB; non-local hosts
   prompt; dropping `prore`/`prore_test` is denied.
 

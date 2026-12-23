@@ -35,10 +35,10 @@ Covers: opt-in coverage profile, what to exclude, JaCoCo vs bytecode-instrumenti
 - `@Transactional` is NOT applied to instances built via producers/`new` (interceptors only wrap CDI beans), so tx behaviour can't be asserted in unit tests, and a missing annotation is invisible to them. Cover it in a `@QuarkusTest`/real-DB test. (Ebean enhanced `@Transactional` classes also break under mockDb; see `libs/ebean-19.md`.)
 - Ebean `db.sqlQuery` needs explicit column aliases (`AS name`); mock `SqlRow.getX("alias")` must use the alias, not the table column. JPA native rows are `Object[]` by position.
 - `startsWith(...)` SQL matchers break silently when someone changes the SQL prefix/whitespace (stub misses -> null mock -> NPE). Prefer `contains` on a distinctive fragment for statements likely to be reformatted.
-- Mock tests can't prove real SQL validity, constraint/enum casts, locking, or atomicity (e.g. batch allocate/restore, double-submit). Those belong in htmx-quarkus real-DB tests (test DB reset by the root pom); unit tests only pin the call shape.
+- Mock tests can't prove real SQL validity, constraint/enum casts, locking, or atomicity (e.g. batch allocate/restore, double-submit). Those belong in web-quarkus real-DB tests (test DB reset by the root pom); unit tests only pin the call shape.
 
 ## Baseline caveat
-- A recorded baseline goes stale quickly after test waves. Example: repo baseline note said hibernate 44.1/42.2, ebean 54.0/50.0, htmx-quarkus 76.0/61.0 (line/branch %), while later runs measured 90.1/81.5, 90.2/80.1 and 88.8/71.7. Always re-measure (`mvn test -Pcoverage -Dmaven.test.failure.ignore=true`) before quoting or planning from a baseline file.
+- A recorded baseline goes stale quickly after test waves. Example: repo baseline note said hibernate 44.1/42.2, ebean 54.0/50.0, web-quarkus 76.0/61.0 (line/branch %), while later runs measured 90.1/81.5, 90.2/80.1 and 88.8/71.7. Always re-measure (`mvn test -Pcoverage -Dmaven.test.failure.ignore=true`) before quoting or planning from a baseline file.
 
 ## Fan-out to subagents (worked: ~8 agents, one wave per gap list)
 - Generate the gap list first (classes under 80% with >=10 missed lines) from `jacoco.csv`.

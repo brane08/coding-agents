@@ -37,7 +37,7 @@ function Get-GitSubcommand {
     $i = 1
     while ($i -lt $Words.Count) {
         $a = $Words[$i]
-        if ($a -ceq '-C' -or $a -ceq '-c') { $i += 2; continue }
+        if (@('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') -ccontains $a) { $i += 2; continue }
         if ($a.StartsWith('-')) { $i++; continue }
         return $a
     }
@@ -86,6 +86,10 @@ foreach ($seg in (Split-CommandSegments $cmd)) {
             Write-Decision deny ("git push --mirror can rewrite protected branches ($protectedAll). Push an explicit refspec instead.")
             exit 0
         }
+        elseif ($a -ceq '--all' -or $a -ceq '--branches') {
+            Write-Decision deny ("git push --all/--branches pushes protected branches too ($protectedAll). Push an explicit refspec instead.")
+            exit 0
+        }
         elseif ($a -cmatch '^-[^-]') {
             if ($a.Contains('f')) { $force = $true }
             if ($a.Contains('d')) { $delete = $true }
@@ -95,6 +99,10 @@ foreach ($seg in (Split-CommandSegments $cmd)) {
     }
 
     foreach ($r in $refspecs) {
+        if ($r -ceq ':' -or $r -ceq '+:' -or $r.Contains('*')) {
+            Write-Decision deny ("Matching (':') and wildcard refspecs can push protected branches ($protectedAll). Name the branch.")
+            exit 0
+        }
         if ($r.StartsWith('+')) { $force = $true }
         elseif ($r.StartsWith(':')) { $delete = $true }
     }
@@ -103,13 +111,13 @@ foreach ($seg in (Split-CommandSegments $cmd)) {
     for ($n = 1; $n -lt $refspecs.Count; $n++) {
         $r = $refspecs[$n].TrimStart('+')
         $dst = $r.Substring($r.LastIndexOf(':') + 1)
-        if ($dst -ceq 'HEAD') { $dst = Get-CurrentBranch }
+        if ($dst -ceq 'HEAD' -or $dst -ceq '@') { $dst = Get-CurrentBranch }
         $targets += $dst
     }
     if (@($targets | Where-Object { $_ -ne '' }).Count -eq 0) { $targets = @(Get-CurrentBranch) }
 
     foreach ($t in $targets) {
-        $t = $t -replace '^refs/heads/', ''
+        $t = $t -creplace '^(refs/)?heads/', ''
         if (Test-Protected $t) {
             $what = 'push to'
             if ($force) { $what = 'force-push' }

@@ -28,7 +28,7 @@ if ($fails -ge $max) {
     exit 3
 }
 
-Set-Location -LiteralPath (Get-ProjectDir)
+Set-Location -LiteralPath (Get-ProjectDir) -ErrorAction Stop
 $r = Invoke-Logged 'mvn' @('-B', '-q', 'dependency:get', "-Dartifact=${gav}:jar:sources", '-Dtransitive=false')
 
 $ts = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')

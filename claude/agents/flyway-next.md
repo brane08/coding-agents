@@ -17,7 +17,7 @@ Steps:
 
 ## Claude Code specifics
 
-- Flyway script: `bash ~/.claude/skills/flyway-check/flyway-check.sh` (`FLYWAY_MODULE=<module>` if needed).
+- Flyway script: `bash ~/.claude/skills/flyway-check/flyway-check.sh` (2nd argument = module if needed: `flyway-check.sh prore <module>`).
 
 Shell rules (each avoids a permission prompt):
 - One command per Bash call — no `;`, `&&`, `|` chains.

@@ -9,12 +9,12 @@ metadata:
 
 Run: `bash ~/.agents/skills/flyway-check/flyway-check.sh [database]`
 
-The database argument defaults to `$DB_NAME`, then `dev`. Host and port come from
+The database argument defaults to `$DB_NAME`, then `prore`. Host and port come from
 `DB_HOST`/`DB_PORT` (default localhost:5432); `DB_URL` overrides all of them when no argument is given.
-`DB_USER` defaults to `dev`. No password is ever sent (local DBs use trust auth); `DB_PASS` and `.env` are ignored.
+`DB_USER` defaults to `postgres`. Only local hosts are accepted. No password is ever sent (local DBs use trust auth); `DB_PASS` and `.env` are ignored.
 
 Runs from the project root (`$AGENT_PROJECT_DIR`, else the current directory).
-If the Flyway config lives in a module, set `FLYWAY_MODULE=<module>` (adds `-pl <module> -am`).
+If the Flyway config lives in a module, pass the module as the 2nd argument (`flyway-check.sh prore <module>`; adds `-pl <module> -am`).
 
 Report: current schema version, count and names of pending migrations, any failures or checksum mismatches.
 This skill only reports status. Running `flyway:migrate`, `flyway:clean` or `flyway:repair` is a separate, explicit request.

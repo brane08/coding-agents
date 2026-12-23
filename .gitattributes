@@ -1,0 +1,2 @@
+# LF everywhere: CRLF checkouts break the bash scripts and the key-sorted settings comparison.
+* text=auto eol=lf

@@ -36,7 +36,7 @@ if (-not (Test-Path -LiteralPath $manifestFile)) { [Console]::Error.WriteLine("E
 $settingsSrc = Join-Path $srcDir "settings.$ProfileName.windows.json"
 if (-not (Test-Path -LiteralPath $settingsSrc)) { [Console]::Error.WriteLine("Error: settings profile not found: $settingsSrc"); exit 1 }
 
-New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+New-Item -ItemType Directory -Path $destDir, (Join-Path $destDir 'state') -Force | Out-Null
 # Shell scripts (*.sh) and their jq helper (*.jq) are only installed by sync-claude-config.sh; Windows may have no bash.
 $manifest = @(foreach ($m in (Read-Manifest $manifestFile)) { if ($m -notlike '*.sh' -and $m -notlike '*.jq') { $m } })
 Write-Host "Syncing (per MANIFEST, profile: $ProfileName): $srcDir  ->  $destDir"

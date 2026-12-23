@@ -13,7 +13,11 @@ rewrites, destructive/publishing verbs and scripts outside ~/.claude/skills/ are
 """
 import argparse, collections, datetime, fnmatch, glob, json, os, re, sys
 
-SECRET = re.compile(r"(?i)(\w*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY)\w*)=[^\s\"']+|bearer\s+[^\s\"']+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*")
+SECRET = re.compile(r"""(?i)[\w.-]*(?:TOKEN|SECRET|PASS|PWD|API_?KEY|CREDENTIAL)[\w.-]*=(?:"[^"]*"|'[^']*'|[^\s"';&]+)"""
+                    r"""|"[^"]*(?:token|secret|passw|pwd|api[_-]?key|authorization|credential)[^"]*"\s*:\s*"(?:[^"\\]|\\.)*\""""
+                    r"""|://[^/\s:@]+:[^/\s@]+@|(?:api-?key|token|secret|authorization):\s*(?:(?:basic|bearer|token)\s+)?[^\s"';]+"""
+                    r"""|bearer\s+[^\s"']+|(?<!\S)(?:-u|--user)\s+[^\s:]+:[^\s"']+|--?(?:password|passwd|token|secret|api-?key)\s+[^\s"';]+"""
+                    r"""|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*""")
 CLASSIFIER = re.compile(r"denied by the Claude Code auto mode classifier\. Reason: \[([^\]]*)\]")
 ENV = re.compile(r"^(?:[A-Za-z_]\w*=\S*\s+)+")
 FULL_HOME = re.compile(r"(\$HOME|\$\{HOME\}|/Users/[^/\s]+|/home/[^/\s]+|/root)(?=/\.(claude|copilot)/)")
@@ -385,11 +389,10 @@ def propose(tool, cause, key, groups_examples, pol_deny, min_count, count, all_r
         return "run segments as separate calls; add per-segment rules only for read-only segments", None, {}, \
             "a rule for a compound shape never matches reliably"
     if cause == "env-prefix":
-        vals = {ENV.match(e).group(0).strip() for e in groups_examples if ENV.match(e)}
-        if len(vals) == 1:
-            k, _, v = next(iter(vals)).split()[0].partition("=")
-            return f"move {k} into env, drop the prefix", None, {k: v}, "applies to every session"
-        return "values vary per run — keep the prefix; add `VAR=* cmd sub *` only if this shape lacks one", None, {}, ""
+        # names only: a logged value may be a secret, and the repo settings are public
+        names = sorted({a.partition("=")[0] for e in groups_examples if ENV.match(e) for a in ENV.match(e).group(0).split()})
+        return f"set {', '.join(names)} in your shell or env yourself (values are never copied from logs)", None, {}, \
+            "a logged value can be a secret"
     # no-rule
     base = key.split()[0] if key else ""
     bare = key.endswith(" *") and len(key.split()) == 2
@@ -425,9 +428,14 @@ def open_text(p):
 
 def find_repo(cfg):
     """The synced settings.json carries the repo path in its sync/save allow rules."""
-    m = re.search(r"Bash\(\w+ (/[^\s)]+)/claude/sync-claude-config\.sh",
+    m = re.search(r"Bash\((?:\w+|powershell[^()]*?-File) ([^\s)]+?)/claude/sync-claude-config\.(?:sh|ps1)",
                   open_text(os.path.join(cfg, "settings.json")))
     return m.group(1) if m and os.path.isdir(m.group(1)) else None
+
+
+def settings_suffix(cfg):
+    """A config synced by the PowerShell script runs .ps1 hooks: update the Windows settings files."""
+    return ".windows" if ".ps1" in open_text(os.path.join(cfg, "settings.json")) else ""
 
 
 def merge(base, allow, env):
@@ -509,9 +517,9 @@ def main():
     profiles = ["admin", "sandbox"] if profile == "both" else [profile]
     results = []  # (path, added, env_added, env_skipped, error)
     for p in profiles:
-        path = os.path.join(repo, "claude", f"settings.{p}.json") if repo else ""
+        path = os.path.join(repo, "claude", f"settings.{p}{settings_suffix(cfg)}.json") if repo else ""
         if not os.path.isfile(path):
-            results.append((path or f"settings.{p}.json", [], [], [], "repo settings file not found; "
+            results.append((path or f"settings.{p}{settings_suffix(cfg)}.json", [], [], [], "repo settings file not found; "
                             "pass --repo or set REPO_DIR (live ~/.claude/settings.json is never edited)"))
             continue
         merged, added, skipped_env = merge(load_json(path), allow, env)

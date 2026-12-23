@@ -9,7 +9,7 @@ if (-not (Get-Module AgentCommon)) { Import-Module (Join-Path (Split-Path -Paren
 $log = Get-SkillLog 'mvn-test'
 $start = Get-EpochSeconds
 $proj = Get-ProjectDir
-Set-Location -LiteralPath $proj
+Set-Location -LiteralPath $proj -ErrorAction Stop
 
 $isReactor = (Test-Path -LiteralPath 'pom.xml') -and ([System.IO.File]::ReadAllText((Resolve-Path 'pom.xml').ProviderPath).Contains('<modules>'))
 

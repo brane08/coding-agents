@@ -19,7 +19,7 @@
 ## Helper scripts (`~/.agents/skills/`)
 - Angular typecheck + unit tests: `bash ~/.agents/skills/ng-verify/verify.sh <app-dir> --summary`, not ad hoc `tsc --noEmit` / `ng test`.
 - Skill scripts: run as `bash|zsh|ksh ~/.agents/skills/<skill>/<script>.sh` — always `~`, never `$HOME` or an absolute path (auto-approve only matches `~`).
-- Read-only SQL: `bash ~/.agents/skills/psql-select/select.sh -h/-U/-d … -c "<sql>"`. Exactly one `-c`, one statement; `-f`/`--command`/`-Atc` are blocked. Plain `psql` only for INSERT/UPDATE/DELETE/DDL. Local DB has no password — never set `PGPASSWORD`.
+- Read-only SQL: `bash ~/.agents/skills/psql-select/select.sh "<sql>"` or `select.sh <db> "<sql>"`. One statement; no psql options. Plain `psql` only for INSERT/UPDATE/DELETE/DDL. Local DB has no password — never set `PGPASSWORD`.
 - Maven build/test/dev and Flyway status: `~/.agents/skills/{mvn-build,mvn-test,quarkus-dev,flyway-check}/`.
 
 ## Model tiers
@@ -28,7 +28,7 @@
 - Strongest only for auth, crypto, concurrency or data-migration changes; say so.
 
 ## Memory
-Before analyzing a library/JAR/framework/internal detail: check `~/.copilot/memory/libs/`, then repo-specific notes, then decompile/fetch docs only if neither answers it.
+Before analyzing a library/JAR/framework/internal detail: check `~/.copilot/memory/libs/`, then repo-specific notes, then the library's `-sources.jar` (pull it with `~/.agents/skills/pull-sources`); decompile only if that fails.
 Each note's first lines say what it covers; list the directory and open only what matches.
 
 File new learnings by reuse, not by where learned:
